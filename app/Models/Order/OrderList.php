@@ -68,6 +68,39 @@ class OrderList extends Model
         return $this->belongsTo(ProductCare::class, 'product_care_id', 'id');
     }
 
+    /**
+     * The line's own discount in taka: a percent of the line price, or a fixed amount per unit
+     * (the same rule CartService::recalculate prices the cart with).
+     */
+    public function discountValue(): float
+    {
+        $gross = (float) $this->product_price * (int) $this->quantity;
+
+        return match ($this->discount_type) {
+            'percent' => round($gross * (float) $this->discount_amount / 100, 2),
+            'fixed' => (float) $this->discount_amount * (int) $this->quantity,
+            default => 0.0,
+        };
+    }
+
+    /**
+     * The line price after its own discount.
+     */
+    public function netPrice(): float
+    {
+        return max((float) $this->product_price * (int) $this->quantity - $this->discountValue(), 0);
+    }
+
+    /**
+     * The Tekzo Care charge, a percent of the discounted line price (product or pre-owned care).
+     */
+    public function careCharge(): float
+    {
+        $care = $this->pre_owned_id ? $this->preOwnedCare : $this->productCare;
+
+        return round($this->netPrice() * (float) ($care?->care?->value ?? 0) / 100, 2);
+    }
+
     public function preOwnedCare()
     {
         return $this->belongsTo(PreOwnedCare::class, 'pre_owned_care_id', 'id');

@@ -458,8 +458,8 @@
                     </td>
                     <td style="text-align: center;">{{ $item->quantity }}</td>
                     <td>{{ number_format($item->product_price, 2) }}</td>
-                    <td>{{ number_format($item->discount_amount * $item->quantity, 2) }}</td>
-                    <td style="font-weight: bold;">{{ number_format((($item->product_price * $item->quantity) - ($item->discount_amount * $item->quantity)), 2) }}</td>
+                    <td>{{ number_format($item->discountValue(), 2) }}</td>
+                    <td style="font-weight: bold;">{{ number_format($item->netPrice(), 2) }}</td>
                 </tr>
                 @endforeach
 

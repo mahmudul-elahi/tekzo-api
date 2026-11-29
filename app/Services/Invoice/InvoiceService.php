@@ -19,8 +19,9 @@ class InvoiceService
 
     /**
      * The A4 invoice PDF, with line totals, care charges, points and a barcode of the invoice number.
+     * Used for the invoice download and the order confirmation email (with its own logo).
      */
-    public function pdf(Order $order): DomPdf
+    public function pdf(Order $order, ?string $logo = null): DomPdf
     {
         $order->load([
             'contact:id,name,phone,email',
@@ -50,21 +51,11 @@ class InvoiceService
             },
         ]);
 
-        $totalDiscount = $order->orderLists->sum(fn ($item) => (float) $item->discount_amount * $item->quantity ?? 0);
+        $totalDiscount = $order->orderLists->sum(fn ($item) => $item->discountValue());
 
         $totalUnitPrice = $order->orderLists->sum(fn ($item) => $item->product_price * $item->quantity);
 
-        $totalCareCharge = $order->orderLists->sum(function ($item) {
-            $chargeValue = $item->productCare ? ($item->productCare->care?->value ?? 0) : 0;
-
-            return ($item->product_price * $item->quantity) * ($chargeValue / 100);
-        });
-
-        $totalPreOwnedCareCharge = $order->orderLists->sum(function ($item) {
-            $chargeValue = $item->preOwnedCare ? ($item->preOwnedCare->care?->value ?? 0) : 0;
-
-            return ($item->product_price * $item->quantity) * ($chargeValue / 100);
-        });
+        $totalCareCharge = $order->orderLists->sum(fn ($item) => $item->careCharge());
 
         $totalPurchasePoint = $order->orderLists->sum(fn ($item) => $item->purchase_point ?? 0);
 
@@ -73,12 +64,12 @@ class InvoiceService
             'fontBangla' => storage_path('fonts/NotoSansBengali-Regular.ttf'),
             'barcode' => 'data:image/png;base64,'.(new DNS1D)->getBarcodePNG($order->invoice_number, 'C128'),
             'totalUnitPrice' => $totalUnitPrice,
-            'totalCareCharge' => $totalCareCharge + $totalPreOwnedCareCharge,
+            'totalCareCharge' => $totalCareCharge,
             'totalPurchasePoint' => $totalPurchasePoint,
             'order' => $order,
             'customer' => $order->contact,
             'items' => $order->orderLists,
-            'logo' => config('services.invoice.download_logo_url', 'https://d2c2zgda4zwbg9.cloudfront.net/481/TEKZO-Logo-1000x1000.png'),
+            'logo' => $logo ?? config('services.invoice.download_logo_url', 'https://d2c2zgda4zwbg9.cloudfront.net/481/TEKZO-Logo-1000x1000.png'),
             'totalDiscount' => $totalDiscount,
         ];
 
