@@ -120,15 +120,18 @@ class CouponService
     }
 
     /**
-     * Validate a coupon for guest order lines and work out its discount (capped at the grand total).
-     * Guests have no usage log check, unlike cart coupons.
+     * Validate a coupon for guest order lines and work out its discount, with the same rules
+     * as a cart coupon (applyToCart): the minimum purchase and the cap are both measured on the
+     * sub total (item discounts and care applied, shipping excluded), so the checkout quote and
+     * the placed order agree. When the guest's email or phone is known, a coupon any customer
+     * with that email or phone has already used is refused.
      *
      * @param  array<int, array<string, mixed>>  $lines
      * @return array{0: NewCoupon, 1: string, 2: float}
      *
-     * @throws GeneralException when the coupon is invalid, used up, below the minimum, or not applicable
+     * @throws GeneralException when the coupon is invalid, used up, already used, below the minimum, or not applicable
      */
-    public function discountForGuestLines(mixed $code, array $lines, float $grandTotal): array
+    public function discountForGuestLines(mixed $code, array $lines, float $subTotal, ?string $email = null, ?string $phone = null): array
     {
         $coupon = $this->coupons->findValidByCode($code);
 
@@ -140,7 +143,11 @@ class CouponService
             throw new GeneralException('Coupon usage limit exceeded', 400);
         }
 
-        if ($coupon->min_purchase_amount && $grandTotal < $coupon->min_purchase_amount) {
+        if ($this->coupons->isUsedByEmailOrPhone($coupon->id, $email, $phone)) {
+            throw new GeneralException('You have already used this coupon', 400);
+        }
+
+        if ($coupon->min_purchase_amount && $subTotal < $coupon->min_purchase_amount) {
             throw new GeneralException(
                 'Minimum purchase amount of '.$coupon->min_purchase_amount.' required',
                 400
@@ -157,7 +164,7 @@ class CouponService
             ? ($applicableTotal * $coupon->discount_value / 100)
             : $coupon->discount_value;
 
-        return [$coupon, $coupon->code, min(round($discount, 2), $grandTotal)];
+        return [$coupon, $coupon->code, min(round($discount, 2), $subTotal)];
     }
 
     /**

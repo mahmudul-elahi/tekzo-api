@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\BuyNow;
 
+use App\Services\Cart\CartService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -37,7 +38,7 @@ class GuestOrderRequest extends FormRequest
             'carts.*.product_id' => ['required', 'exists:products,id'],
             'carts.*.product_variant_id' => ['required', 'exists:product_variants,id'],
             'carts.*.pre_owned_id' => ['nullable', 'exists:pre_owneds,id'],
-            'carts.*.quantity' => ['required', 'integer', 'min:1'],
+            'carts.*.quantity' => ['required', 'integer', 'min:1', 'max:'.CartService::MAX_QUANTITY],
             'carts.*.gift_id' => ['nullable', Rule::exists('gift_product_variants', 'id')->whereNull('deleted_at')],
             'coupon_code' => ['nullable', 'string'],
         ];

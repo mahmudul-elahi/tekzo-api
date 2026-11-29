@@ -6,6 +6,7 @@ use App\Exceptions\GeneralException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\BuyNow\GuestCouponCheckRequest;
 use App\Http\Requests\BuyNow\GuestOrderRequest;
+use App\Http\Requests\BuyNow\GuestRepayRequest;
 use App\Jobs\Order\OrderConfirmJob;
 use App\Services\Order\GuestOrderService;
 use App\Services\Order\OrderPaymentService;
@@ -26,21 +27,24 @@ class BuyNowController extends Controller
 
     /**
      * Place a guest order. Online and bKash orders return the gateway session;
-     * COD orders queue the confirmation and return the invoice number.
+     * COD orders queue the confirmation and return the invoice number and the
+     * order's access token (needed to view the order summary and invoice).
+     * The amount charged online is the booking amount only when the order has one,
+     * otherwise the full total (a booking request with nothing to book never charges 0).
      *
      * @throws GeneralException|Throwable
      */
     public function gustBuyNow(GuestOrderRequest $request): mixed
     {
-        $order = $this->guestOrderService->placeOrder($request->all());
+        $order = $this->guestOrderService->placeOrder($request->validated());
 
-        $amount = $request->booking_amount_only ? $order->total_booking_amount : $order->grand_total;
+        $amount = $this->paymentService->checkoutAmount($order);
 
         if ($request->payment_method === 'online') {
             return $this->paymentService->startSslCommerz($order, $amount);
         }
 
-        if ($request->payment_method == 'bkash') {
+        if ($request->payment_method === 'bkash') {
             return $this->paymentService->startBkash($order->id, $amount, $order->invoice_number);
         }
 
@@ -48,8 +52,28 @@ class BuyNowController extends Controller
 
         return responseMessage(message: 'Congratulations! You have successfully placed your order', data: [
             'invoice_number' => $order->invoice_number,
+            'access_token' => $order->access_token,
             'grand_total' => $order->grand_total,
         ]);
+    }
+
+    /**
+     * Start a new online/bKash payment for a guest order whose payment failed or was cancelled.
+     * The guest proves it's their order with the access token from the order result link.
+     *
+     * @throws GeneralException|Throwable
+     */
+    public function gustRepay(GuestRepayRequest $request): mixed
+    {
+        $order = $this->guestOrderService->findRepayable($request->validated('invoice_number'), $request->validated('token'));
+
+        $amount = $this->paymentService->retryAmount($order);
+
+        if ($request->validated('payment_method') === 'online') {
+            return $this->paymentService->startSslCommerz($order, $amount);
+        }
+
+        return $this->paymentService->startBkash($order->id, $amount, $order->invoice_number);
     }
 
     /**
@@ -57,7 +81,12 @@ class BuyNowController extends Controller
      */
     public function checkCoupon(GuestCouponCheckRequest $request): JsonResponse
     {
-        return successResponse($this->guestOrderService->quoteCoupon($request->coupon_code, $request->carts));
+        return successResponse($this->guestOrderService->quoteCoupon(
+            $request->coupon_code,
+            $request->validated('carts'),
+            $request->validated('email'),
+            $request->validated('phone'),
+        ));
     }
 
     public function success(Request $request): RedirectResponse

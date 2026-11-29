@@ -77,6 +77,27 @@ class CouponRepository
             ->exists();
     }
 
+    /**
+     * Whether any customer with this email or this phone has used the coupon. Guests have
+     * no account, so this is how a once-per-customer coupon is enforced for them; it also
+     * catches a registered customer checking out as a guest.
+     */
+    public function isUsedByEmailOrPhone(int $couponId, ?string $email, ?string $phone): bool
+    {
+        if (blank($email) && blank($phone)) {
+            return false;
+        }
+
+        return CustomerCouponLog::where('new_coupon_id', $couponId)
+            ->whereIn('contact_id', DB::table('contacts')
+                ->select('id')
+                ->where(function ($q) use ($email, $phone) {
+                    $q->when(filled($email), fn ($q) => $q->orWhere('email', $email))
+                        ->when(filled($phone), fn ($q) => $q->orWhere('phone', $phone));
+                }))
+            ->exists();
+    }
+
     public function logUsage(int $couponId, mixed $contactId): void
     {
         CustomerCouponLog::create([

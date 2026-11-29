@@ -2,8 +2,10 @@
 
 namespace App\Services\Order;
 
+use App\Enums\OnlinePaymentStatusEnum;
 use App\Enums\StatusEnum;
 use App\Exceptions\GeneralException;
+use App\Mail\Customer\GuestAccountCreatedMail;
 use App\Models\Contact\Contact;
 use App\Models\Order\Order;
 use App\Models\PreOwned\PreOwned;
@@ -17,10 +19,14 @@ use App\Repositories\Order\OrderRepository;
 use App\Repositories\PreOwned\PreOwnedRepository;
 use App\Repositories\Product\ProductRepository;
 use App\Repositories\Product\ProductVariantRepository;
+use App\Services\Cart\CartService;
 use App\Services\Coupon\CouponService;
 use App\Services\Shipping\ShippingChargeService;
 use App\Support\VariantDiscount;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -38,7 +44,35 @@ class GuestOrderService
         private readonly OrderListRepository $orderLists,
         private readonly CouponRepository $coupons,
         private readonly CouponService $couponService,
+        private readonly CustomerOrderService $customerOrders,
     ) {}
+
+    /**
+     * The order a guest wants to pay again, identified by its invoice number and access token.
+     * Only an online/bKash order that is still pending and not yet fully paid qualifies.
+     *
+     * @throws GeneralException 404 for an unknown invoice or a wrong token, 400 when it can't be paid again
+     */
+    public function findRepayable(string $invoiceNumber, string $token): Order
+    {
+        $order = $this->orders->findByInvoiceNumber($invoiceNumber);
+
+        if (! $order instanceof Order || ! $order->hasAccessToken($token)) {
+            throw new GeneralException('Order not found', 404);
+        }
+
+        if ($order->payment_method === 'cod') {
+            throw new GeneralException('Cash on delivery orders are paid on delivery.', 400);
+        }
+
+        if ((int) $order->status !== StatusEnum::Pending->value) {
+            throw new GeneralException('This order can no longer be paid online.', 400);
+        }
+
+        $this->customerOrders->ensureRepayable($order);
+
+        return $order;
+    }
 
     /**
      * Price the lines, apply an optional coupon, find or create the guest contact, and create the order.
@@ -52,26 +86,27 @@ class GuestOrderService
     {
         try {
             return DB::transaction(function () use ($input) {
-                [$cartItems, $subTotal, $discountTotal, $totalBookingAmount] = $this->priceLines($input['carts'], (bool) ($input['booking_amount_only'] ?? null));
-
-                $shippingCharge = ShippingChargeService::resolveForArea((int) $input['district_id'], (int) $input['area_id']);
-                $grandTotal = ($subTotal - $discountTotal) + $shippingCharge;
+                [$cartItems, $subTotal, $totalBookingAmount] = $this->priceLines($input['carts'], (bool) ($input['booking_amount_only'] ?? null));
 
                 $couponCode = null;
-                $couponDiscount = 0;
+                $couponDiscount = 0.0;
                 $appliedCoupon = null;
 
                 if (filled($input['coupon_code'] ?? null)) {
-                    [$appliedCoupon, $couponCode, $couponDiscount] = $this->couponService->discountForGuestLines($input['coupon_code'], $cartItems, $grandTotal);
-                    $grandTotal = max($grandTotal - $couponDiscount, 0);
+                    [$appliedCoupon, $couponCode, $couponDiscount] = $this->couponService->discountForGuestLines(
+                        $input['coupon_code'], $cartItems, $subTotal, $input['email'] ?? null, $input['phone'] ?? null,
+                    );
                 }
 
-                $contact = $this->findOrCreateGuest($input);
+                $shippingCharge = ShippingChargeService::resolveForArea((int) $input['district_id'], (int) $input['area_id']);
+                $grandTotal = max($subTotal - $couponDiscount, 0) + $shippingCharge;
+
+                $contact = $this->findOrCreateCustomer($input);
 
                 $order = $this->orders->create([
                     'contact_id' => $contact->id,
                     'payment_method' => $input['payment_method'],
-                    'payment_status' => null,
+                    'payment_status' => OnlinePaymentStatusEnum::Pending->value,
                     'new_district_id' => $input['district_id'],
                     'area_id' => $input['area_id'],
                     'address' => $input['address'],
@@ -108,51 +143,49 @@ class GuestOrderService
     }
 
     /**
-     * Price the lines without booking amounts and quote a coupon for them.
+     * Price the lines without booking amounts and quote a coupon for them, with the same rules
+     * the order applies (shipping is not included; the order adds it after the discount).
      *
      * @param  array<int, array<string, mixed>>  $carts
      * @return array{coupon_code: string, sub_total: float, discount_amount: float, grand_total: float}
      *
      * @throws GeneralException when a line can't be priced or the coupon doesn't apply
      */
-    public function quoteCoupon(mixed $code, array $carts): array
+    public function quoteCoupon(mixed $code, array $carts, ?string $email = null, ?string $phone = null): array
     {
-        [$cartItems, $subTotal, $discountTotal] = $this->priceLines($carts, false);
+        [$cartItems, $subTotal] = $this->priceLines($carts, false);
 
-        $grandTotal = $subTotal - $discountTotal;
-
-        [, $couponCode, $couponDiscount] = $this->couponService->discountForGuestLines($code, $cartItems, $grandTotal);
+        [, $couponCode, $couponDiscount] = $this->couponService->discountForGuestLines($code, $cartItems, $subTotal, $email, $phone);
 
         return [
             'coupon_code' => $couponCode,
-            'sub_total' => $grandTotal,
+            'sub_total' => $subTotal,
             'discount_amount' => $couponDiscount,
-            'grand_total' => max($grandTotal - $couponDiscount, 0),
+            'grand_total' => max($subTotal - $couponDiscount, 0),
         ];
     }
 
     /**
-     * Build order line rows and the totals. Pre-owned lines use the unit's own price and
-     * discount (quantity 1); product lines use the variant price and VariantDiscount.
-     * Care charges are added to the sub total; booking amounts only when requested.
+     * Build order line rows and the totals, priced the way the signed-in cart is
+     * (CartService::recalculate): each line is unit price x quantity less its own discount,
+     * and Tekzo Care is charged on that discounted amount. The sub total is the sum of those
+     * lines, so it already reflects item discounts. Booking amounts are only added when requested.
      *
      * @param  array<int, array<string, mixed>>  $carts
-     * @return array{0: array<int, array<string, mixed>>, 1: float|int, 2: float|int, 3: float|int}
+     * @return array{0: array<int, array<string, mixed>>, 1: float, 2: float}
      *
-     * @throws GeneralException when a line is sold, out of stock, or missing
+     * @throws GeneralException when a line is sold, out of stock, missing, or over the quantity limit
      */
     private function priceLines(array $carts, bool $bookingAmount): array
     {
-        $subTotal = 0;
-        $discountTotal = 0;
+        $subTotal = 0.0;
         $cartItems = [];
-        $totalBookingAmount = 0;
+        $totalBookingAmount = 0.0;
 
         foreach ($carts as $cart) {
-            $quantity = $cart['quantity'];
-            $usedDevice = null;
+            $quantity = (int) $cart['quantity'];
 
-            if (isset($cart['pre_owned_id']) && ! empty($cart['pre_owned_id'])) {
+            if (! empty($cart['pre_owned_id'])) {
                 if ($quantity > 1) {
                     throw new GeneralException('Pre-owned device quantity must be 1', 400);
                 }
@@ -162,114 +195,137 @@ class GuestOrderService
                 if (! $usedDevice instanceof PreOwned) {
                     throw new GeneralException('This device is already sold', 400);
                 }
-            }
 
-            if ($usedDevice instanceof PreOwned) {
-                $regularPrice = (float) $usedDevice->price;
+                $unitPrice = (float) $usedDevice->price;
+                $carePercent = empty($cart['care_id']) ? 0.0 : (float) ($this->cares->findPreOwnedCare($cart['care_id'])?->care?->value ?? 0);
 
-                $preOwnedDiscountPercent = $usedDevice->discount_type === 'percent' ? (float) ($usedDevice->discount_amount ?? 0) : 0;
-                $preOwnedDiscountFixed = $usedDevice->discount_type === 'fixed' ? (float) ($usedDevice->discount_amount ?? 0) : 0;
-
-                $preOwnedDiscountAmt = $preOwnedDiscountPercent > 0
-                    ? round($regularPrice * $preOwnedDiscountPercent / 100, 2)
-                    : $preOwnedDiscountFixed;
-
-                $subTotal += $regularPrice;
-                $discountTotal += $preOwnedDiscountAmt;
-                $totalBookingAmount += $bookingAmount ? ($usedDevice->booking_amount ?? 0) : 0;
-
-                if (! empty($cart['care_id'])) {
-                    $preOwnedCare = $this->cares->findPreOwnedCare($cart['care_id']);
-                    $carePercent = (float) ($preOwnedCare?->care?->value ?? 0);
-                    $subTotal += round(($regularPrice) * $carePercent / 100, 2);
-                }
+                $subTotal += $this->lineTotal($unitPrice, 1, $usedDevice->discount_type, $usedDevice->discount_amount, $carePercent);
+                $totalBookingAmount += $bookingAmount ? (float) ($usedDevice->booking_amount ?? 0) : 0;
 
                 $cartItems[] = [
                     'product_id' => $usedDevice->product_id,
                     'product_variant_id' => $usedDevice->product_variant_id,
                     'pre_owned_id' => $usedDevice->id,
-                    'product_price' => $regularPrice,
+                    'product_price' => $unitPrice,
                     'gift_product_variant_id' => $cart['gift_id'] ?? null,
                     'product_care_id' => null,
                     'pre_owned_care_id' => $cart['care_id'] ?? null,
                     'discount_type' => $usedDevice->discount_type,
-                    'discount_amount' => $preOwnedDiscountAmt,
+                    'discount_amount' => $usedDevice->discount_amount ?? 0,
                     'purchase_point' => $usedDevice->purchase_point ?? 0,
                     'quantity' => 1,
                 ];
-            } else {
-                $product = $this->products->findById($cart['product_id']);
 
-                if (! $product instanceof Product) {
-                    throw new GeneralException('Product not found', 400);
-                }
-
-                $variant = $this->variants->findPricedForUpdate($cart['product_variant_id']);
-
-                if (! $variant instanceof ProductVariant) {
-                    throw new GeneralException('Variant not found', 400);
-                }
-
-                if (! $variant->stock && ! $variant->is_prebook) {
-                    throw new GeneralException('Stock not available', 400);
-                }
-
-                $productVariantPrice = $variant->price?->max_retail_price ?? 0;
-
-                $offer = VariantDiscount::forVariant($variant);
-
-                if (! empty($cart['care_id'])) {
-                    $care = $this->cares->findProductCare($cart['care_id']);
-                    $careValue = $care?->care?->value ?? 0;
-                    $careCharge = ($productVariantPrice * $quantity) * ($careValue / 100);
-                    $subTotal += $careCharge;
-                }
-
-                $itemPrice = $productVariantPrice * $quantity;
-                $itemDiscount = 0;
-                if (($offer['discount_type'] ?? null) === 'percent') {
-                    $itemDiscount = round(($itemPrice * (float) $offer['discount_amount']) / 100, 2);
-                } elseif (($offer['discount_type'] ?? null) === 'fixed') {
-                    $itemDiscount = (float) $offer['discount_amount'] * $quantity;
-                }
-
-                $subTotal += $itemPrice;
-                $discountTotal += $itemDiscount;
-
-                $totalBookingAmount += $bookingAmount ? $product->booking_amount * $quantity : 0;
-
-                $cartItems[] = [
-                    'product_id' => $product->id,
-                    'product_variant_id' => $variant->id,
-                    'pre_owned_id' => null,
-                    'gift_product_variant_id' => $cart['gift_id'] ?? null,
-                    'product_care_id' => $cart['care_id'] ?? null,
-                    'pre_owned_care_id' => null,
-                    'product_price' => $productVariantPrice,
-                    'discount_type' => $offer['discount_type'] ?? null,
-                    'discount_amount' => $offer['discount_amount'] ?? 0,
-                    'purchase_point' => $product->purchase_point ? $product->purchase_point * $quantity : 0,
-                    'quantity' => $quantity,
-                ];
+                continue;
             }
+
+            if ($quantity > CartService::MAX_QUANTITY) {
+                throw new GeneralException('Max quantity is '.CartService::MAX_QUANTITY, 400);
+            }
+
+            $product = $this->products->findById($cart['product_id']);
+
+            if (! $product instanceof Product) {
+                throw new GeneralException('Product not found', 400);
+            }
+
+            $variant = $this->variants->findPricedForUpdate($cart['product_variant_id']);
+
+            if (! $variant instanceof ProductVariant) {
+                throw new GeneralException('Variant not found', 400);
+            }
+
+            if (! $variant->stock && ! $variant->is_prebook) {
+                throw new GeneralException('Stock not available', 400);
+            }
+
+            $unitPrice = (float) ($variant->price?->max_retail_price ?? 0);
+            $offer = VariantDiscount::forVariant($variant);
+            $carePercent = empty($cart['care_id']) ? 0.0 : (float) ($this->cares->findProductCare($cart['care_id'])?->care?->value ?? 0);
+
+            $subTotal += $this->lineTotal($unitPrice, $quantity, $offer['discount_type'] ?? null, $offer['discount_amount'] ?? 0, $carePercent);
+            $totalBookingAmount += $bookingAmount ? (float) $product->booking_amount * $quantity : 0;
+
+            $cartItems[] = [
+                'product_id' => $product->id,
+                'product_variant_id' => $variant->id,
+                'pre_owned_id' => null,
+                'gift_product_variant_id' => $cart['gift_id'] ?? null,
+                'product_care_id' => $cart['care_id'] ?? null,
+                'pre_owned_care_id' => null,
+                'product_price' => $unitPrice,
+                'discount_type' => $offer['discount_type'] ?? null,
+                'discount_amount' => $offer['discount_amount'] ?? 0,
+                'purchase_point' => $product->purchase_point ? $product->purchase_point * $quantity : 0,
+                'quantity' => $quantity,
+            ];
         }
 
-        return [$cartItems, $subTotal, $discountTotal, $totalBookingAmount];
+        return [$cartItems, round($subTotal, 2), round($totalBookingAmount, 2)];
     }
 
     /**
-     * Reuse the guest contact (no password) with this email and phone, or create one.
+     * One line's total, as CartService::recalculate prices it: unit price x quantity, less a
+     * percent discount or a fixed per-unit discount, plus care on the discounted amount.
+     */
+    private function lineTotal(float $unitPrice, int $quantity, mixed $discountType, mixed $discountAmount, float $carePercent): float
+    {
+        $price = $unitPrice * $quantity;
+
+        if ($discountType === 'percent') {
+            $price -= ($price * (float) $discountAmount) / 100;
+        } elseif ($discountType === 'fixed') {
+            $price -= (float) $discountAmount * $quantity;
+        }
+
+        if ($carePercent > 0) {
+            $price += ($price * $carePercent) / 100;
+        }
+
+        return max($price, 0);
+    }
+
+    /**
+     * The customer the order belongs to, matched by email. A registered customer keeps their
+     * account (the order shows in their dashboard). Otherwise the guest gets an account: an
+     * earlier guest contact with this email is given a password, or a new account is created,
+     * and the login details are emailed once the order is saved.
      *
      * @param  array<string, mixed>  $input
      */
-    private function findOrCreateGuest(array $input): Contact
+    private function findOrCreateCustomer(array $input): Contact
     {
-        return $this->contacts->findGuest($input['email'], $input['phone'])
-            ?? $this->contacts->create([
+        $registered = $this->contacts->findRegisteredByEmail($input['email']);
+
+        if ($registered instanceof Contact) {
+            return $registered;
+        }
+
+        $password = Str::password(10, symbols: false);
+        $account = [
+            'password' => Hash::make($password),
+            'status' => 'active',
+            'type' => 'consumer',
+        ];
+
+        $guest = $this->contacts->findGuestByEmail($input['email']);
+
+        if ($guest instanceof Contact) {
+            $guest->update($account);
+            $contact = $guest;
+        } else {
+            $contact = $this->contacts->create([
                 'name' => $input['full_name'],
                 'email' => $input['email'],
                 'phone' => $input['phone'],
-                'type' => 'consumer',
+                ...$account,
             ]);
+        }
+
+        Mail::to($contact->email)->queue(
+            (new GuestAccountCreatedMail($contact->name ?: $input['full_name'], $contact->email, $password))->afterCommit()
+        );
+
+        return $contact;
     }
 }

@@ -47,14 +47,26 @@ class ContactRepository extends BaseRepository
     }
 
     /**
-     * A guest contact (no password) with exactly this email and phone.
+     * The newest registered customer (with a password) using this email address.
      */
-    public function findGuest(mixed $email, mixed $phone): ?Contact
+    public function findRegisteredByEmail(string $email): ?Contact
     {
         return $this->query()
             ->where('email', $email)
-            ->where('phone', $phone)
+            ->whereNotNull('password')
+            ->latest('id')
+            ->first();
+    }
+
+    /**
+     * The newest guest contact (no password) using this email address.
+     */
+    public function findGuestByEmail(string $email): ?Contact
+    {
+        return $this->query()
+            ->where('email', $email)
             ->whereNull('password')
+            ->latest('id')
             ->first();
     }
 

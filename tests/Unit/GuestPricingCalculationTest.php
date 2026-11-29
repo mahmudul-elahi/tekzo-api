@@ -93,13 +93,10 @@ class GuestPricingCalculationTest extends TestCase
             ],
         ];
 
-        [$cartItems, $subTotal, $discountTotal, $totalBookingAmount] = $method->invoke($service, $carts, false);
+        [, $subTotal] = $method->invoke($service, $carts, false);
 
-        // Subtotal = 50,000 * 2 = 100,000
-        $this->assertEquals(100000, $subTotal);
-        // 10% of 100,000 = 10,000 (NOT 10 * 2 = 20)
-        $this->assertEquals(10000, $discountTotal);
-        $this->assertEquals(90000, $subTotal - $discountTotal);
+        // The sub total is after the item discount: 50,000 * 2 = 100,000, less 10% = 10,000 (NOT 10 * 2 = 20)
+        $this->assertEquals(90000, $subTotal);
     }
 
     public function test_normal_product_with_fixed_discount_calculates_fixed_discount(): void
@@ -131,12 +128,9 @@ class GuestPricingCalculationTest extends TestCase
             ],
         ];
 
-        [$cartItems, $subTotal, $discountTotal, $totalBookingAmount] = $method->invoke($service, $carts, false);
+        [, $subTotal] = $method->invoke($service, $carts, false);
 
-        // Subtotal = 20,000 * 3 = 60,000
-        $this->assertEquals(60000, $subTotal);
-        // Fixed 500 * 3 = 1500
-        $this->assertEquals(1500, $discountTotal);
-        $this->assertEquals(58500, $subTotal - $discountTotal);
+        // The sub total is after the item discount: 20,000 * 3 = 60,000, less a fixed 500 per unit = 1,500
+        $this->assertEquals(58500, $subTotal);
     }
 }

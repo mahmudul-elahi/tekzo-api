@@ -42,4 +42,13 @@ class OrderPaymentService
     {
         return $order->total_booking_amount > 0 ? $order->total_booking_amount : $order->grand_total;
     }
+
+    /**
+     * The amount charged when a guest pays an order again: what the first payment would have
+     * charged while nothing has been paid yet, otherwise the remaining due amount.
+     */
+    public function retryAmount(Order $order): mixed
+    {
+        return (float) $order->payable_amount <= 0 ? $this->checkoutAmount($order) : $order->due_amount;
+    }
 }

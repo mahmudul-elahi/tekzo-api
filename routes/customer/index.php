@@ -104,6 +104,7 @@ Route::group(['prefix' => 'v1/customer', 'as' => 'customer.'], function (Router 
 
     $router->post('gust-check-coupon', [BuyNowController::class, 'checkCoupon']);
     $router->post('gust-buy-now', [BuyNowController::class, 'gustBuyNow'])->middleware('throttle:public-write');
+    $router->post('gust-repay', [BuyNowController::class, 'gustRepay'])->middleware('throttle:public-write');
     $router->post('success', [BuyNowController::class, 'success']);
     $router->post('cancel', [BuyNowController::class, 'cancel']);
     $router->post('fail', [BuyNowController::class, 'failed']);
