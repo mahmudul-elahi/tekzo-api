@@ -3,6 +3,7 @@
 namespace App\Services\Payment\SslCommerz;
 
 use App\Enums\OnlinePaymentStatusEnum;
+use App\Jobs\Order\OrderConfirmJob;
 use App\Models\Order\Order;
 use App\Models\Order\OrderPaymentHistory;
 use Exception;
@@ -60,6 +61,7 @@ class SSLCommerzPaymentService
     private function markAsSuccess(Order $order, array $postData, ?float $amount = null): void
     {
         $paidAmount = $amount ?? ($order->total_booking_amount > 0 ? $order->total_booking_amount : $order->grand_total);
+        $isFirstPayment = (float) $order->payable_amount <= 0;
 
         $order->payable_amount += $paidAmount;
         $order->due_amount = max(0, $order->due_amount - $paidAmount);
@@ -81,6 +83,11 @@ class SSLCommerzPaymentService
                 'gateway_response' => $postData,
             ]
         );
+
+        // The order is confirmed once it's first paid (COD orders are confirmed when placed).
+        if ($isFirstPayment) {
+            OrderConfirmJob::dispatch($order)->afterCommit();
+        }
 
         Log::info('SSLCommerz: payment success', [
             'tran_id' => $order->transaction_id,

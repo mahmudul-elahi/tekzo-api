@@ -3,6 +3,7 @@
 namespace App\Services\Payment\Bkash;
 
 use App\Enums\OnlinePaymentStatusEnum;
+use App\Jobs\Order\OrderConfirmJob;
 use App\Models\Order\Order;
 use App\Models\Order\OrderPaymentHistory;
 use Illuminate\Support\Facades\Log;
@@ -19,6 +20,7 @@ class BkashOrderUpdater
     public function markSuccess(Order $order, array $res): void
     {
         $paidAmount = (float) $res['amount'];
+        $isFirstPayment = (float) $order->payable_amount <= 0;
 
         $order->payable_amount += $paidAmount;
         $order->due_amount = max(0, $order->due_amount - $paidAmount);
@@ -37,6 +39,11 @@ class BkashOrderUpdater
             'status' => OnlinePaymentStatusEnum::Successful->value,
             'gateway_response' => $res,
         ]);
+
+        // The order is confirmed once it's first paid (COD orders are confirmed when placed).
+        if ($isFirstPayment) {
+            OrderConfirmJob::dispatch($order)->afterCommit();
+        }
 
         Log::info('bKash: payment success', [
             'paymentID' => $res['paymentID'],
