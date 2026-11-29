@@ -25,6 +25,8 @@ class CustomerOrderResource extends JsonResource
         return [
             'id' => $this->id,
             'invoice_number' => $this->invoice_number,
+            // The customer's own order: the token lets the dashboard download its invoice PDF.
+            'access_token' => $this->access_token,
             'payment_method' => $this->payment_method,
             'payment_status' => OrderPaymentStatus::format($this->resource),
             'shipping_charge' => $this->shipping_charge ?? 0,

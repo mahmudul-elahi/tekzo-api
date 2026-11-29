@@ -14,7 +14,9 @@ class InvoiceDownloadController extends Controller
     public function __construct(private readonly InvoiceService $invoiceService) {}
 
     /**
-     * The invoice PDF, inline with `preview`, otherwise as a download.
+     * The invoice PDF, inline with `preview`, otherwise as a download. It holds the customer's
+     * name, phone and address, so it needs the order's access token (`token`) as well as the
+     * invoice number; a wrong or missing token gets the same 404 as an unknown invoice.
      */
     public function invoiceDownload(Request $request): JsonResponse|Response
     {
@@ -26,7 +28,7 @@ class InvoiceDownloadController extends Controller
 
         $order = $this->invoiceService->findOrder($invoiceNumber);
 
-        if (! $order instanceof Order) {
+        if (! $order instanceof Order || ! $order->hasAccessToken($request->query('token'))) {
             return responseMessage(message: 'Order not found for the provided invoice number', code: 404);
         }
 
@@ -45,6 +47,10 @@ class InvoiceDownloadController extends Controller
         ]);
     }
 
+    /**
+     * The order summary for the order result pages. Customer details are included only with
+     * the order's access token (`token`); without it the summary has no personal data.
+     */
     public function recentOrder(Request $request): JsonResponse
     {
         $invoiceNumber = $request->query('invoice_number');
@@ -59,6 +65,6 @@ class InvoiceDownloadController extends Controller
             return responseMessage(message: 'Order not found for the provided invoice number', code: 404);
         }
 
-        return successResponse($this->invoiceService->summary($order));
+        return successResponse($this->invoiceService->summary($order, $order->hasAccessToken($request->query('token'))));
     }
 }

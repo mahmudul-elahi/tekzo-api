@@ -4,6 +4,7 @@ namespace App\Services\Invoice;
 
 use App\Models\Order\Order;
 use App\Repositories\Order\OrderRepository;
+use App\Support\OrderPaymentStatus;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Barryvdh\DomPDF\PDF as DomPdf;
 use Milon\Barcode\DNS1D;
@@ -80,19 +81,17 @@ class InvoiceService
     }
 
     /**
-     * The order with its customer, addresses and lines, plus how many orders the customer has placed.
+     * The order result page's view of an order: invoice, totals, payment method and status,
+     * and each line's product, variant, quantity and price. Customer details (name, phone,
+     * addresses and how many orders they have placed) are added only for a caller holding the
+     * order's access token, because invoice numbers are guessable. Gateway payloads and
+     * transaction ids are never included.
      *
      * @return array<string, mixed>
      */
-    public function summary(Order $order): array
+    public function summary(Order $order, bool $includeCustomer): array
     {
-        $orderSummary = $order->load([
-            'contact:id,name,phone',
-            'area',
-            'district',
-            'shippingAddress' => function ($query) {
-                $query->with(['area', 'district', 'contact:id,name,phone']);
-            },
+        $order->load([
             'orderLists' => function ($query) {
                 $query->with(['product' => function ($query) {
                     $query->select('id', 'product_name', 'product_image', 'brand_id', 'category_id')
@@ -103,8 +102,62 @@ class InvoiceService
             },
         ]);
 
+        $summary = [
+            'invoice_number' => $order->invoice_number,
+            'created_at' => $order->created_at,
+            'status' => $order->status,
+            'payment_method' => $order->payment_method,
+            'payment_status' => OrderPaymentStatus::format($order),
+            'sub_total' => $order->sub_total,
+            'shipping_charge' => $order->shipping_charge,
+            'coupon_code' => $order->coupon_code,
+            'discount_total' => $order->discount_total,
+            'total_booking_amount' => $order->total_booking_amount,
+            'grand_total' => $order->grand_total,
+            'payable_amount' => $order->payable_amount,
+            'due_amount' => $order->due_amount,
+            'order_lists' => $order->orderLists->map(fn ($line) => [
+                'product_id' => $line->product_id,
+                'product_variant_id' => $line->product_variant_id,
+                'pre_owned_id' => $line->pre_owned_id,
+                'quantity' => $line->quantity,
+                'product_price' => $line->product_price,
+                'discount_type' => $line->discount_type,
+                'discount_amount' => $line->discount_amount,
+                'product' => $line->product?->toArray(),
+                'variant' => $line->variant ? [
+                    'id' => $line->variant->id,
+                    'sku' => $line->variant->sku,
+                    'attribute_values' => $line->variant->attributeValues->map(fn ($value) => ['value' => $value->value])->all(),
+                ] : null,
+            ])->all(),
+        ];
+
+        if (! $includeCustomer) {
+            return $summary;
+        }
+
+        $order->load([
+            'contact:id,name,phone',
+            'area:id,name',
+            'district:id,name',
+            'shippingAddress' => function ($query) {
+                $query->with(['area:id,name', 'district:id,name', 'contact:id,name,phone']);
+            },
+        ]);
+
         return [
-            ...$orderSummary->toArray(),
+            ...$summary,
+            'address' => $order->address,
+            'contact' => $order->contact?->only(['name', 'phone']),
+            'area' => $order->area?->only(['name']),
+            'district' => $order->district?->only(['name']),
+            'shipping_address' => $order->shippingAddress ? [
+                'street' => $order->shippingAddress->street,
+                'area' => $order->shippingAddress->area?->only(['name']),
+                'district' => $order->shippingAddress->district?->only(['name']),
+                'contact' => $order->shippingAddress->contact?->only(['name', 'phone']),
+            ] : null,
             'order_count' => $this->orders->countForContact($order->contact_id),
         ];
     }

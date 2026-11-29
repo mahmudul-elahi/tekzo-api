@@ -32,6 +32,7 @@ class PaymentCallbackSecurityTest extends TestCase
             $table->string('paymentId')->nullable();
             $table->string('transaction_id')->nullable();
             $table->string('invoice_number')->nullable();
+            $table->string('access_token', 64)->nullable();
             $table->double('payable_amount')->default(0);
             $table->double('due_amount')->default(0);
             $table->double('grand_total')->default(0);
@@ -60,7 +61,7 @@ class PaymentCallbackSecurityTest extends TestCase
         $this->assertEquals(OnlinePaymentStatusEnum::Successful->value, $order->payment_status);
         $this->assertEquals(1000, $order->payable_amount);
         $this->assertEquals(0, $order->due_amount);
-        $response->assertRedirect(config('services.front_base_url').'/order/successful?invoice='.$order->invoice_number);
+        $response->assertRedirect(config('services.front_base_url').'/order/successful?invoice='.$order->invoice_number.'&token='.$order->access_token);
     }
 
     public function test_fail_callback_does_not_overwrite_successful_order(): void
@@ -82,7 +83,7 @@ class PaymentCallbackSecurityTest extends TestCase
         $this->assertEquals(OnlinePaymentStatusEnum::Successful->value, $order->payment_status);
         $this->assertEquals(2000, $order->payable_amount);
         $this->assertEquals(0, $order->due_amount);
-        $response->assertRedirect(config('services.front_base_url').'/order/successful?invoice='.$order->invoice_number);
+        $response->assertRedirect(config('services.front_base_url').'/order/successful?invoice='.$order->invoice_number.'&token='.$order->access_token);
     }
 
     public function test_bkash_callback_does_not_overwrite_successful_order(): void
@@ -102,6 +103,26 @@ class PaymentCallbackSecurityTest extends TestCase
         $this->assertEquals(OnlinePaymentStatusEnum::Successful->value, $order->payment_status);
         $this->assertEquals(3000, $order->payable_amount);
         $this->assertEquals(0, $order->due_amount);
-        $response->assertRedirect(config('services.front_base_url').'/order/successful?invoice_number='.$order->invoice_number);
+        $response->assertRedirect(config('services.front_base_url').'/order/successful?invoice='.$order->invoice_number.'&token='.$order->access_token);
+    }
+
+    public function test_fail_callback_for_an_unpaid_order_links_back_with_the_invoice_and_token(): void
+    {
+        $order = Order::create([
+            'transaction_id' => 'TRAN_FAIL_1',
+            'invoice_number' => 'ORD-20261120-000004',
+            'payment_status' => OnlinePaymentStatusEnum::Initiated->value,
+            'grand_total' => 4000,
+            'payable_amount' => 0,
+            'due_amount' => 4000,
+        ]);
+
+        $response = $this->post('/api/v1/customer/fail', [
+            'tran_id' => 'TRAN_FAIL_1',
+        ]);
+
+        $order->refresh();
+        $this->assertEquals(OnlinePaymentStatusEnum::Failed->value, $order->payment_status);
+        $response->assertRedirect(config('services.front_base_url').'/order/failed?invoice='.$order->invoice_number.'&token='.$order->access_token);
     }
 }

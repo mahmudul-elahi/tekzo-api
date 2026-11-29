@@ -8,9 +8,11 @@ use App\Models\Concerns\BelongsToTenant;
 use App\Models\Contact\Contact;
 use App\Models\NewDistrict\NewDistrict;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
 
 #[Fillable([
     'contact_id',
@@ -41,18 +43,33 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'custom_value',
     'additional_value',
 ])]
+#[Hidden(['access_token'])]
 class Order extends Model
 {
     use BelongsToTenant;
 
     protected static function booted(): void
     {
+        static::creating(function (Order $order) {
+            if (empty($order->access_token)) {
+                $order->access_token = Str::random(40);
+            }
+        });
+
         static::created(function (Order $order) {
             if (empty($order->invoice_number)) {
                 $order->invoice_number = 'ORD-'.date('Ymd').'-'.str_pad((string) $order->id, 6, '0', STR_PAD_LEFT);
                 $order->saveQuietly();
             }
         });
+    }
+
+    /**
+     * Whether the given token is this order's access token (compared in constant time).
+     */
+    public function hasAccessToken(mixed $token): bool
+    {
+        return is_string($token) && $token !== '' && is_string($this->access_token) && hash_equals($this->access_token, $token);
     }
 
     protected function casts(): array

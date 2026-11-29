@@ -5,6 +5,7 @@ namespace App\Services\Order;
 use App\Enums\OnlinePaymentStatusEnum;
 use App\Models\Order\Order;
 use App\Repositories\Order\OrderRepository;
+use App\Support\OrderResultUrl;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -16,7 +17,7 @@ class PaymentCallbackService
     public function __construct(private readonly OrderRepository $orders) {}
 
     /**
-     * Frontend URL after a successful payment. The order isn't filtered by status: the
+     * Frontend URL after a successful payment (with the order's invoice and access token). The order isn't filtered by status: the
      * SSLCommerz IPN may already have resolved it before the browser redirect arrived.
      */
     public function successRedirect(mixed $transactionId): string
@@ -24,10 +25,10 @@ class PaymentCallbackService
         $order = $this->orders->findByTransactionId($transactionId);
 
         if (! $order instanceof Order) {
-            return $this->frontendUrl('/404');
+            return config('services.front_base_url').'/404';
         }
 
-        return $this->frontendUrl('/order/successful?invoice='.$order->invoice_number);
+        return OrderResultUrl::for($order, 'successful');
     }
 
     /**
@@ -39,20 +40,20 @@ class PaymentCallbackService
             $order = $this->orders->findByTransactionIdForUpdate($transactionId);
 
             if (! $order instanceof Order) {
-                return $this->frontendUrl('/order/failed');
+                return OrderResultUrl::for(null, 'failed');
             }
 
             if ($this->isPaid($order)) {
-                return $this->frontendUrl('/order/successful?invoice='.$order->invoice_number);
+                return OrderResultUrl::for($order, 'successful');
             }
 
             $this->resetPayment($order, OnlinePaymentStatusEnum::Canceled->value);
 
             if ($order->transaction_id && $order->transaction_id == $transactionId) {
-                return $this->frontendUrl('/order/canceled?invoice='.$order->invoice_number);
+                return OrderResultUrl::for($order, 'canceled');
             }
 
-            return $this->frontendUrl('/order/failed');
+            return OrderResultUrl::for($order, 'failed');
         });
     }
 
@@ -65,16 +66,16 @@ class PaymentCallbackService
             $order = $this->orders->findByTransactionIdForUpdate($transactionId);
 
             if (! $order instanceof Order) {
-                return $this->frontendUrl('/order/failed');
+                return OrderResultUrl::for(null, 'failed');
             }
 
             if ($this->isPaid($order)) {
-                return $this->frontendUrl('/order/successful?invoice='.$order->invoice_number);
+                return OrderResultUrl::for($order, 'successful');
             }
 
             $this->resetPayment($order, OnlinePaymentStatusEnum::Failed->value);
 
-            return $this->frontendUrl('/order/failed');
+            return OrderResultUrl::for($order, 'failed');
         });
     }
 
@@ -93,10 +94,5 @@ class PaymentCallbackService
         $order->due_amount = $order->grand_total;
         $order->additional_value = null;
         $order->save();
-    }
-
-    private function frontendUrl(string $path): string
-    {
-        return config('services.front_base_url').$path;
     }
 }

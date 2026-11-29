@@ -4,6 +4,7 @@ namespace App\Services\Payment\Bkash;
 
 use App\Enums\OnlinePaymentStatusEnum;
 use App\Models\Order\Order;
+use App\Support\OrderResultUrl;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -52,45 +53,44 @@ class BkashService
     public function callback(Request $request): RedirectResponse
     {
         $params = $request->all();
-        $frontUrl = config('services.front_base_url');
 
         $order = Order::query()->where('paymentId', $params['paymentID'])->first();
 
         if (! $order) {
-            return redirect("{$frontUrl}/order/failed");
+            return redirect(OrderResultUrl::for(null, 'failed'));
         }
 
         if (in_array((int) $order->payment_status, [
             OnlinePaymentStatusEnum::Successful->value,
             OnlinePaymentStatusEnum::PartiallyPaid->value,
         ], true)) {
-            return redirect("{$frontUrl}/order/successful?invoice_number={$order->invoice_number}");
+            return redirect(OrderResultUrl::for($order, 'successful'));
         }
 
         return match ($params['status'] ?? 'failure') {
-            'success' => $this->handleSuccess($order, $params['paymentID'], $frontUrl),
-            'cancel' => $this->handleCancel($order, $frontUrl),
-            default => $this->handleFailure($order, $frontUrl),
+            'success' => $this->handleSuccess($order, $params['paymentID']),
+            'cancel' => $this->handleCancel($order),
+            default => $this->handleFailure($order),
         };
     }
 
     /**
      * @throws Throwable
      */
-    private function handleSuccess(Order $order, string $paymentId, string $frontUrl): RedirectResponse
+    private function handleSuccess(Order $order, string $paymentId): RedirectResponse
     {
-        return DB::transaction(function () use ($order, $paymentId, $frontUrl) {
+        return DB::transaction(function () use ($order, $paymentId) {
             $lockedOrder = Order::query()->lockForUpdate()->find($order->id);
 
             if (! $lockedOrder) {
-                return redirect("{$frontUrl}/order/failed");
+                return redirect(OrderResultUrl::for(null, 'failed'));
             }
 
             if (in_array((int) $lockedOrder->payment_status, [
                 OnlinePaymentStatusEnum::Successful->value,
                 OnlinePaymentStatusEnum::PartiallyPaid->value,
             ], true)) {
-                return redirect("{$frontUrl}/order/successful?invoice_number={$lockedOrder->invoice_number}");
+                return redirect(OrderResultUrl::for($lockedOrder, 'successful'));
             }
 
             $res = $this->payments->execute($paymentId);
@@ -103,52 +103,52 @@ class BkashService
             if (($res['statusCode'] ?? null) === '0000' && ($res['transactionStatus'] ?? null) === 'Completed') {
                 $this->orders->markSuccess($lockedOrder, $res);
 
-                return redirect("{$frontUrl}/order/successful?invoice_number={$lockedOrder->invoice_number}");
+                return redirect(OrderResultUrl::for($lockedOrder, 'successful'));
             }
 
             $this->orders->markFailed($lockedOrder);
 
-            return redirect("{$frontUrl}/order/failed?invoice={$lockedOrder->invoice_number}");
+            return redirect(OrderResultUrl::for($lockedOrder, 'failed'));
         });
     }
 
-    private function handleCancel(Order $order, string $frontUrl): RedirectResponse
+    private function handleCancel(Order $order): RedirectResponse
     {
-        return DB::transaction(function () use ($order, $frontUrl) {
+        return DB::transaction(function () use ($order) {
             $lockedOrder = Order::query()->lockForUpdate()->find($order->id);
 
             if ($lockedOrder && in_array((int) $lockedOrder->payment_status, [
                 OnlinePaymentStatusEnum::Successful->value,
                 OnlinePaymentStatusEnum::PartiallyPaid->value,
             ], true)) {
-                return redirect("{$frontUrl}/order/successful?invoice_number={$lockedOrder->invoice_number}");
+                return redirect(OrderResultUrl::for($lockedOrder, 'successful'));
             }
 
             if ($lockedOrder) {
                 $this->orders->markCanceled($lockedOrder);
             }
 
-            return redirect("{$frontUrl}/order/failed?invoice={$order->invoice_number}&cancel");
+            return redirect(OrderResultUrl::for($order, 'failed', ['cancel']));
         });
     }
 
-    private function handleFailure(Order $order, string $frontUrl): RedirectResponse
+    private function handleFailure(Order $order): RedirectResponse
     {
-        return DB::transaction(function () use ($order, $frontUrl) {
+        return DB::transaction(function () use ($order) {
             $lockedOrder = Order::query()->lockForUpdate()->find($order->id);
 
             if ($lockedOrder && in_array((int) $lockedOrder->payment_status, [
                 OnlinePaymentStatusEnum::Successful->value,
                 OnlinePaymentStatusEnum::PartiallyPaid->value,
             ], true)) {
-                return redirect("{$frontUrl}/order/successful?invoice_number={$lockedOrder->invoice_number}");
+                return redirect(OrderResultUrl::for($lockedOrder, 'successful'));
             }
 
             if ($lockedOrder) {
                 $this->orders->markFailed($lockedOrder);
             }
 
-            return redirect("{$frontUrl}/order/failed?invoice={$order->invoice_number}&failure");
+            return redirect(OrderResultUrl::for($order, 'failed', ['failure']));
         });
     }
 }
