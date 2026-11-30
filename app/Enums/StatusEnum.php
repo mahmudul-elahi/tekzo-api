@@ -19,9 +19,30 @@ enum StatusEnum: int
     case Outlet = 10;
     case Bannar = 11;
 
-    case PAID = 13;
+    /**
+     * Codes 12 to 14 are written by the POS (salamat-pos), so they must keep its meaning.
+     */
+    case Expired = 12;
 
-    case Failed = 12;
+    case Confirmed = 13;
+
+    case Hold = 14;
+
+    /**
+     * The status name and colour shown for a stored status code. A code this enum does not know
+     * (one the POS added later, say) is shown as "Unknown" instead of failing the whole response.
+     *
+     * @return array{name: string, color: string}
+     */
+    public static function summary(mixed $value): array
+    {
+        $status = self::tryFrom((int) $value);
+
+        return [
+            'name' => $status?->name ?? 'Unknown',
+            'color' => $status?->color() ?? 'secondary',
+        ];
+    }
 
     public function color(): string
     {
@@ -38,7 +59,9 @@ enum StatusEnum: int
             self::Return => 'danger',        // red
             self::Outlet => 'secondary',     // gray
             self::Bannar => 'primary',       // blue
-            self::Failed => 'danger',       // red
+            self::Expired => 'danger',       // red
+            self::Confirmed => 'info',       // cyan/blue - between Pending and Approved
+            self::Hold => 'dark',            // dark gray - paused out of the normal flow
         };
     }
 }
