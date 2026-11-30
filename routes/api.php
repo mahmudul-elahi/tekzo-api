@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\V1\Faq\FaqController;
 use App\Http\Controllers\Api\V1\Gateway\SslCommerzPaymentController;
 use App\Http\Controllers\Api\V1\Home\HomePageController;
 use App\Http\Controllers\Api\V1\Offer\OfferController;
+use App\Http\Controllers\Api\V1\Order\OrderStatusController;
 use App\Http\Controllers\Api\V1\Order\OrderTrackController;
 use App\Http\Controllers\Api\V1\OurTeam\OurTeamController;
 use App\Http\Controllers\Api\V1\Outlet\OutletController;
@@ -57,6 +58,10 @@ Route::group(['prefix' => 'v1', 'as' => 'api.'], function (Router $router) {
 
     $router->get('all-brands', [HomePageController::class, 'allBrand'])
         ->name('all-brands')
+        ->middleware('cache.response');
+
+    $router->get('order-statuses', OrderStatusController::class)
+        ->name('order-statuses')
         ->middleware('cache.response');
 
     $router->get('category-products', [HomePageController::class, 'categoryProducts'])
