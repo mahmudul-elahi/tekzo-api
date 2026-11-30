@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Str;
 
 #[Fillable([
@@ -77,6 +78,14 @@ class Order extends Model
         return [
             'total_booking_amount' => 'decimal:2',
         ];
+    }
+
+    /**
+     * The shop's most recent delivery record for this order.
+     */
+    public function latestConfirmation(): HasOne
+    {
+        return $this->hasOne(OrderConfirmation::class)->latestOfMany();
     }
 
     public function orderLists(): HasMany
