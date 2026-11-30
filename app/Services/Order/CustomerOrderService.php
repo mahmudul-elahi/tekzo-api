@@ -10,6 +10,7 @@ use App\Models\Order\Order;
 use App\Models\Order\OrderPaymentHistory;
 use App\Repositories\Cart\CartRepository;
 use App\Repositories\Order\OrderRepository;
+use App\Repositories\Wishlist\WishlistRepository;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -21,6 +22,7 @@ class CustomerOrderService
     public function __construct(
         private readonly OrderRepository $orders,
         private readonly CartRepository $carts,
+        private readonly WishlistRepository $wishlists,
     ) {}
 
     public function paginate(mixed $contactId, mixed $search, mixed $status, int $perPage): LengthAwarePaginator
@@ -52,7 +54,7 @@ class CustomerOrderService
         return [
             'totalOrder' => $this->orders->countForContact($contactId),
             'totalCart' => $this->carts->countForContact($contactId),
-            'totalWishlist' => 0,
+            'totalWishlist' => $this->wishlists->itemCountForContact($contactId),
         ];
     }
 

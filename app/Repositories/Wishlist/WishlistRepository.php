@@ -28,6 +28,16 @@ class WishlistRepository extends BaseRepository
             ->first();
     }
 
+    /**
+     * How many products the customer has saved to their wishlist.
+     */
+    public function itemCountForContact(mixed $contactId): int
+    {
+        return WishlistItem::query()
+            ->whereHas('wishlist', fn ($q) => $q->where('contact_id', $contactId))
+            ->count();
+    }
+
     public function firstOrCreateForContact(mixed $contactId): Wishlist
     {
         return $this->query()->firstOrCreate([
