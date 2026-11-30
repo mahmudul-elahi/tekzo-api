@@ -20,15 +20,11 @@ class RecentOrderResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        $statusEnum = StatusEnum::from($this->status);
 
         return [
             ...$this->resource->toArray(),
             'payment_status' => OrderPaymentStatus::format($this->resource),
-            'status' => [
-                'name' => $statusEnum->name,
-                'color' => $statusEnum->color(),
-            ],
+            'status' => StatusEnum::summary($this->status),
         ];
     }
 }

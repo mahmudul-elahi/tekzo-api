@@ -20,7 +20,6 @@ class CustomerOrderResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        $statusEnum = StatusEnum::from($this->status);
 
         return [
             'id' => $this->id,
@@ -34,10 +33,7 @@ class CustomerOrderResource extends JsonResource
             'grand_total' => $this->grand_total,
             'due_amount' => $this->due_amount,
             'payable_amount' => $this->payable_amount,
-            'status' => [
-                'name' => $statusEnum->name,
-                'color' => $statusEnum->color(),
-            ],
+            'status' => StatusEnum::summary($this->status),
             'total_quantity' => $this->order_lists_sum_quantity ?? 0,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,

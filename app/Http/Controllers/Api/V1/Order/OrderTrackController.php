@@ -24,15 +24,10 @@ class OrderTrackController extends Controller
             return responseMessage('Order not found', 404);
         }
 
-        $statusEnum = StatusEnum::from($order->status);
-
         return responseMessage('Order found', 200, [
             'order_number' => $order->invoice_number,
             'updated_at' => $order->updated_at,
-            'status' => [
-                'name' => $statusEnum->name,
-                'color' => $statusEnum->color(),
-            ],
+            'status' => StatusEnum::summary($order->status),
         ]);
     }
 

@@ -19,7 +19,6 @@ class OrderDetailResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        $statusEnum = StatusEnum::from($this->status);
 
         return [
             'id' => $this->id,
@@ -30,10 +29,7 @@ class OrderDetailResource extends JsonResource
             'paymentMethod' => $this->payment_method,
             'paymentStatus' => OrderPaymentStatus::format($this->resource),
             'dueAmount' => $this->due_amount,
-            'status' => [
-                'name' => $statusEnum->name,
-                'color' => $statusEnum->color(),
-            ],
+            'status' => StatusEnum::summary($this->status),
             'date' => Carbon::parse($this->updated_at)->format('Y-m-d'),
             'time' => Carbon::parse($this->updated_at)->format('h:i A'),
             'createdAt' => $this->created_at,
