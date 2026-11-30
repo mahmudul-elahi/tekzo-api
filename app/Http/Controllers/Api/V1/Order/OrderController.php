@@ -10,6 +10,7 @@ use App\Http\Resources\Order\PaymentHistoryResource;
 use App\Http\Resources\Order\RecentOrderResource;
 use App\Models\Order\Order;
 use App\Services\Order\CustomerOrderService;
+use App\Services\Order\DeliveryTrackingService;
 use App\Services\Order\OrderPaymentService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\JsonResponse;
@@ -20,6 +21,7 @@ class OrderController extends Controller
     public function __construct(
         private readonly CustomerOrderService $orderService,
         private readonly OrderPaymentService $paymentService,
+        private readonly DeliveryTrackingService $deliveryTracking,
     ) {}
 
     /**
@@ -54,6 +56,20 @@ class OrderController extends Controller
         }
 
         return successResponse(new OrderDetailResource($order));
+    }
+
+    /**
+     * Where the order is on its way: small enough for the frontend to poll.
+     */
+    public function tracking(string $id): JsonResponse
+    {
+        $order = $this->orderService->find($id, $this->customerId());
+
+        if (! $order instanceof Order) {
+            return responseMessage('Order not found', 404);
+        }
+
+        return successResponse($this->deliveryTracking->track($order));
     }
 
     public function statistics(): JsonResponse

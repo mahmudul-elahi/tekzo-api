@@ -72,6 +72,7 @@ Route::group(['prefix' => 'v1/customer', 'as' => 'customer.', 'middleware' => ['
     $router->get('orders', [OrderController::class, 'index']);
     $router->get('orders/{id}/detail', [OrderController::class, 'orderDetail']);
     $router->get('orders/{id}/payment-history', [OrderController::class, 'paymentHistory']);
+    $router->get('orders/{id}/tracking', [OrderController::class, 'tracking'])->name('orders.tracking');
     $router->get('recent-orders', [OrderController::class, 'recentOrder']);
     $router->get('statistics', [OrderController::class, 'statistics']);
 
