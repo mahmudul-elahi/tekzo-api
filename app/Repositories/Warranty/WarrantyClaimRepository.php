@@ -7,6 +7,7 @@ use App\Models\Sale\SaleItem;
 use App\Models\Sale\SaleReturnItem;
 use App\Models\Warranty\WarrantyClaim;
 use App\Repositories\BaseRepository;
+use Illuminate\Database\Eloquent\Collection;
 
 class WarrantyClaimRepository extends BaseRepository
 {
@@ -42,6 +43,25 @@ class WarrantyClaimRepository extends BaseRepository
             ->where('serial_number', $serialNumber)
             ->with('sale')
             ->first();
+    }
+
+    /**
+     * The newest claim for each of the given serial numbers, keyed by serial number.
+     *
+     * @param  list<string>  $serialNumbers
+     * @return Collection<string, WarrantyClaim>
+     */
+    public function latestForSerials(array $serialNumbers): Collection
+    {
+        if ($serialNumbers === []) {
+            return new Collection;
+        }
+
+        return $this->query()
+            ->whereIn('serial_number', $serialNumbers)
+            ->orderBy('id')
+            ->get()
+            ->keyBy('serial_number');
     }
 
     /**
