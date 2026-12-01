@@ -29,7 +29,13 @@ class CheckoutController extends Controller
     {
         $customerId = auth()->guard('customer')->id();
 
-        $order = $this->checkoutService->placeOrder($customerId, $request->shipping_address_id, $request->payment_method, $request->booking_amount_only);
+        $order = $this->checkoutService->placeOrder(
+            $customerId,
+            $request->shipping_address_id,
+            $request->payment_method,
+            $request->booking_amount_only,
+            $request->recipient(),
+        );
 
         if (! $order instanceof Order) {
             return responseMessage('Cart item not found', 400);

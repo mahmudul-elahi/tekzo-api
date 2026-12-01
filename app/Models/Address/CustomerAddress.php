@@ -2,6 +2,7 @@
 
 namespace App\Models\Address;
 
+use App\Enums\AddressType;
 use App\Models\Area\Area;
 use App\Models\Contact\Contact;
 use App\Models\Customer\Customer;
@@ -18,6 +19,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'street',
     'recipient_name',
     'recipient_phone',
+    'type',
     'label',
     'is_default_shipping',
     'is_default_billing',
@@ -28,6 +30,7 @@ class CustomerAddress extends Model
     protected function casts(): array
     {
         return [
+            'type' => AddressType::class,
             'is_default' => 'boolean',
             'is_default_shipping' => 'boolean',
             'is_default_billing' => 'boolean',

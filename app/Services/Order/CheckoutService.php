@@ -35,10 +35,15 @@ class CheckoutService
      * Recalculate the cart, create the order and its lines, empty the cart, and log the coupon use.
      * Returns null when the cart is empty.
      *
+     * The order keeps a copy of the shipping address, so later edits to the saved address don't change it.
+     * It goes to $recipient when given, otherwise to the saved address's recipient (null: the customer).
+     *
+     * @param  array{name: string, phone: string}|null  $recipient
+     *
      * @throws GeneralException when the order can't be created
      * @throws Throwable
      */
-    public function placeOrder(mixed $customerId, mixed $shippingAddressId, string $paymentMethod, mixed $bookingAmountOnly): ?Order
+    public function placeOrder(mixed $customerId, mixed $shippingAddressId, string $paymentMethod, mixed $bookingAmountOnly, ?array $recipient = null): ?Order
     {
         $cart = $this->carts->findForCheckout($customerId);
 
@@ -57,10 +62,15 @@ class CheckoutService
         $grandTotal = $cart->grand_total + $shippingCharge;
 
         try {
-            return DB::transaction(function () use ($customerId, $shippingAddressId, $paymentMethod, $bookingAmountOnly, $cart, $shippingCharge, $grandTotal) {
+            return DB::transaction(function () use ($customerId, $shippingAddress, $recipient, $paymentMethod, $bookingAmountOnly, $cart, $shippingCharge, $grandTotal) {
                 $order = $this->orders->create([
                     'contact_id' => $customerId,
-                    'shipping_address_id' => $shippingAddressId,
+                    'shipping_address_id' => $shippingAddress->id,
+                    'new_district_id' => $shippingAddress->new_district_id,
+                    'area_id' => $shippingAddress->area_id,
+                    'address' => $shippingAddress->street,
+                    'recipient_name' => $recipient['name'] ?? $shippingAddress->recipient_name,
+                    'recipient_phone' => $recipient['phone'] ?? $shippingAddress->recipient_phone,
                     'coupon_code' => $cart->coupon?->code,
                     'discount_total' => $cart->coupon_discount,
                     'total_booking_amount' => $bookingAmountOnly ? $cart->total_booking_amount : 0,

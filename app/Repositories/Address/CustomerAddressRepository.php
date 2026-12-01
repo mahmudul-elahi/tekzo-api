@@ -19,7 +19,7 @@ class CustomerAddressRepository extends BaseRepository
     }
 
     /**
-     * A customer's addresses, newest first.
+     * A customer's addresses: Home, then Office, then the others newest first.
      *
      * @param  array<int|string, mixed>  $relations
      * @return Collection<int, CustomerAddress>
@@ -29,6 +29,7 @@ class CustomerAddressRepository extends BaseRepository
         return $this->query()
             ->with($relations)
             ->where('contact_id', $contactId)
+            ->orderByRaw("case type when 'home' then 0 when 'office' then 1 else 2 end")
             ->orderByDesc('id')
             ->get();
     }

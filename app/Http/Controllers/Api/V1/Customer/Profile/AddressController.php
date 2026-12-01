@@ -20,6 +20,9 @@ class AddressController extends Controller
         return successResponse(CustomerAddressResource::collection($this->addressService->forCustomer($this->customerId())));
     }
 
+    /**
+     * @throws GeneralException
+     */
     public function store(AddressRequest $request): JsonResponse
     {
         $this->addressService->create($this->customerId(), $request->validated());
@@ -44,7 +47,7 @@ class AddressController extends Controller
     {
         $this->addressService->ensureOwnedBy($address, $this->customerId());
 
-        $address->update($request->validated());
+        $this->addressService->update($address, $this->customerId(), $request->validated());
 
         return responseMessage('Address updated successfully');
     }

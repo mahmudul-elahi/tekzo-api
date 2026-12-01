@@ -1,0 +1,178 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature;
+
+use App\Jobs\Order\OrderConfirmJob;
+use App\Models\Address\CustomerAddress;
+use App\Models\Contact\Contact;
+use App\Models\Order\Order;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Schema;
+use Laravel\Sanctum\Sanctum;
+use Tests\Concerns\BuildsGuestCheckoutSchema;
+use Tests\TestCase;
+
+class CheckoutDeliveryTest extends TestCase
+{
+    use BuildsGuestCheckoutSchema;
+
+    private const string URL = '/api/v1/customer/checkouts';
+
+    private Contact $customer;
+
+    /** @var array{district_id: int, area_id: int} */
+    private array $area;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->buildGuestCheckoutSchema();
+
+        Schema::table('orders', function (Blueprint $table) {
+            $table->string('recipient_name', 150)->nullable();
+            $table->string('recipient_phone', 20)->nullable();
+        });
+
+        Schema::create('customer_addresses', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('contact_id')->nullable();
+            $table->unsignedBigInteger('new_district_id')->nullable();
+            $table->unsignedBigInteger('area_id')->nullable();
+            $table->string('recipient_name', 150)->nullable();
+            $table->string('recipient_phone', 20)->nullable();
+            $table->string('street')->nullable();
+            $table->string('type')->default('other');
+            $table->string('label')->nullable();
+            $table->boolean('is_default_shipping')->default(false);
+            $table->boolean('is_default_billing')->default(false);
+            $table->timestamps();
+        });
+
+        Schema::create('carts', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('contact_id')->nullable();
+            $table->unsignedBigInteger('tenant_id')->nullable();
+            $table->double('total_booking_amount')->default(0);
+            $table->double('sub_total')->default(0);
+            $table->double('grand_total')->default(0);
+            $table->unsignedBigInteger('coupon_id')->nullable();
+            $table->double('coupon_discount')->default(0);
+            $table->timestamps();
+        });
+
+        Schema::create('cart_items', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('cart_id');
+            $table->boolean('is_select')->default(true);
+            $table->unsignedBigInteger('product_id')->nullable();
+            $table->unsignedBigInteger('product_variant_id')->nullable();
+            $table->unsignedBigInteger('pre_owned_id')->nullable();
+            $table->unsignedBigInteger('gift_product_variant_id')->nullable();
+            $table->unsignedBigInteger('product_care_id')->nullable();
+            $table->unsignedBigInteger('pre_owned_care_id')->nullable();
+            $table->json('attributes')->nullable();
+            $table->double('booking_amount')->default(0);
+            $table->double('unit_price')->default(0);
+            $table->unsignedInteger('quantity')->default(1);
+            $table->string('discount_type')->nullable();
+            $table->double('discount_amount')->default(0);
+            $table->timestamps();
+        });
+
+        Queue::fake([OrderConfirmJob::class]);
+
+        $this->area = $this->createDeliveryArea(70);
+        $variant = $this->createPricedVariant(10000);
+        $this->customer = Contact::query()->create(['name' => 'Rahim', 'phone' => '+8801711111111', 'email' => 'rahim@example.com']);
+
+        $cartId = DB::table('carts')->insertGetId(['contact_id' => $this->customer->id, 'tenant_id' => 1]);
+        DB::table('cart_items')->insert([
+            'cart_id' => $cartId,
+            'product_id' => $variant['product_id'],
+            'product_variant_id' => $variant['variant_id'],
+            'unit_price' => 10000,
+            'quantity' => 1,
+        ]);
+
+        Sanctum::actingAs($this->customer, ['*'], 'sanctum');
+        Sanctum::actingAs($this->customer, ['*'], 'customer');
+    }
+
+    public function test_the_order_keeps_a_copy_of_the_address_after_the_saved_address_changes(): void
+    {
+        $address = $this->createAddress();
+
+        $this->postJson(self::URL, ['payment_method' => 'cod', 'shipping_address_id' => $address->id])->assertOk();
+        $address->update(['street' => 'Moved away', 'area_id' => null]);
+
+        $order = Order::sole();
+        $this->assertSame('House 12, Road 5', $order->address);
+        $this->assertEquals($this->area['area_id'], $order->area_id);
+        $this->assertEquals($this->area['district_id'], $order->new_district_id);
+        $this->assertSame('Dhaka, Gulshan-2, House 12, Road 5', $order->getFullAddress());
+    }
+
+    public function test_the_order_goes_to_the_saved_addresses_recipient(): void
+    {
+        $address = $this->createAddress(['recipient_name' => 'Karim Uddin', 'recipient_phone' => '+8801812345678']);
+
+        $this->postJson(self::URL, ['payment_method' => 'cod', 'shipping_address_id' => $address->id])->assertOk();
+
+        $this->assertDatabaseHas('orders', ['recipient_name' => 'Karim Uddin', 'recipient_phone' => '+8801812345678']);
+    }
+
+    public function test_a_recipient_given_at_checkout_overrides_the_saved_addresses_recipient(): void
+    {
+        $address = $this->createAddress(['recipient_name' => 'Karim Uddin', 'recipient_phone' => '+8801812345678']);
+
+        $this->postJson(self::URL, [
+            'payment_method' => 'cod',
+            'shipping_address_id' => $address->id,
+            'recipient_name' => 'Salma Begum',
+            'recipient_phone' => '01912-345678',
+        ])->assertOk();
+
+        $this->assertDatabaseHas('orders', ['recipient_name' => 'Salma Begum', 'recipient_phone' => '+8801912345678']);
+    }
+
+    public function test_an_order_for_the_customer_themselves_has_no_recipient(): void
+    {
+        $address = $this->createAddress();
+
+        $this->postJson(self::URL, ['payment_method' => 'cod', 'shipping_address_id' => $address->id])->assertOk();
+
+        $this->assertDatabaseHas('orders', ['recipient_name' => null, 'recipient_phone' => null]);
+    }
+
+    public function test_returns_422_for_a_checkout_recipient_without_a_phone_number(): void
+    {
+        $address = $this->createAddress();
+
+        $this->postJson(self::URL, ['payment_method' => 'cod', 'shipping_address_id' => $address->id, 'recipient_name' => 'Salma Begum'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['recipient_phone' => 'Enter the phone number of the person receiving the order']);
+
+        $this->assertSame(0, Order::count());
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function createAddress(array $attributes = []): CustomerAddress
+    {
+        return CustomerAddress::query()->create([
+            'contact_id' => $this->customer->id,
+            'new_district_id' => $this->area['district_id'],
+            'area_id' => $this->area['area_id'],
+            'street' => 'House 12, Road 5',
+            'type' => 'home',
+            'label' => 'Home',
+            ...$attributes,
+        ]);
+    }
+}

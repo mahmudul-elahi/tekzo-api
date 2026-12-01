@@ -64,6 +64,7 @@ class AddressSecurityTest extends TestCase
             $table->unsignedBigInteger('new_district_id')->nullable();
             $table->unsignedBigInteger('area_id')->nullable();
             $table->string('street')->nullable();
+            $table->string('type')->default('other');
             $table->string('label')->nullable();
             $table->boolean('is_default_shipping')->default(false);
             $table->boolean('is_default_billing')->default(false);

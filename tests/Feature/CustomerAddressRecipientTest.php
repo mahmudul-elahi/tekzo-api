@@ -50,6 +50,7 @@ class CustomerAddressRecipientTest extends TestCase
             $table->string('recipient_name', 150)->nullable();
             $table->string('recipient_phone', 20)->nullable();
             $table->string('street')->nullable();
+            $table->string('type')->default('other');
             $table->string('label')->nullable();
             $table->boolean('is_default_shipping')->default(false);
             $table->boolean('is_default_billing')->default(false);

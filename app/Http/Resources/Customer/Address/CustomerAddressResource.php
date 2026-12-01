@@ -26,6 +26,7 @@ class CustomerAddressResource extends JsonResource
             'street' => $this->street,
             'recipient_name' => $this->resource->recipient_name,
             'recipient_phone' => $this->resource->recipient_phone,
+            'type' => $this->type,
             'label' => $this->label,
             'is_default_shipping' => $this->is_default_shipping,
             'is_default_billing' => $this->is_default_billing,

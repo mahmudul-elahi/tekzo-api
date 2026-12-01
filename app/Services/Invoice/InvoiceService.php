@@ -150,6 +150,7 @@ class InvoiceService
             ...$summary,
             'address' => $order->address,
             'contact' => $order->contact?->only(['name', 'phone']),
+            'recipient' => $order->recipient_name ? ['name' => $order->recipient_name, 'phone' => $order->recipient_phone] : null,
             'area' => $order->area?->only(['name']),
             'district' => $order->district?->only(['name']),
             'shipping_address' => $order->shippingAddress ? [

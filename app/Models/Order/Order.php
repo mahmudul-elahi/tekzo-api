@@ -27,6 +27,8 @@ use Illuminate\Support\Str;
     'area_id',
     'new_district_id',
     'address',
+    'recipient_name',
+    'recipient_phone',
     'total_booking_amount',
     'sub_total',
     'discount_total',
@@ -117,7 +119,7 @@ class Order extends Model
     {
         $addressParts = [];
 
-        if ($this->shipping_address_id) {
+        if ($this->shipping_address_id && blank($this->address)) {
             return $this->shippingAddress?->getFullAddess() ?? '';
         }
         if ($this->district?->name) {
