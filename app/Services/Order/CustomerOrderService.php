@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Order;
 
 use App\Enums\OnlinePaymentStatusEnum;
+use App\Enums\StatusEnum;
 use App\Exceptions\GeneralException;
 use App\Models\Order\Order;
 use App\Models\Order\OrderPaymentHistory;
@@ -59,10 +60,14 @@ class CustomerOrderService
     }
 
     /**
-     * @throws GeneralException when the order is already paid or nothing is due
+     * @throws GeneralException when the order is rejected or returned, already paid, or nothing is due
      */
     public function ensureRepayable(Order $order): void
     {
+        if (in_array((int) $order->status, [StatusEnum::Rejected->value, StatusEnum::Return->value], true)) {
+            throw new GeneralException('This order has been rejected or returned and can no longer be paid.', 400);
+        }
+
         if ($order->payment_status == OnlinePaymentStatusEnum::Successful->value) {
             throw new GeneralException('Order has already been paid successfully.', 400);
         }
