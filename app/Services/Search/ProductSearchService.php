@@ -31,8 +31,10 @@ class ProductSearchService
 
     /**
      * Paginated search results, or null when the query is too short.
+     *
+     * @param  array{brand: mixed, category: mixed, stock: mixed, min_price: mixed, max_price: mixed, sort_by: mixed}  $filters
      */
-    public function results(string $query, int $perPage): ?LengthAwarePaginator
+    public function results(string $query, array $filters, int $perPage): ?LengthAwarePaginator
     {
         $query = $this->normalize($query);
 
@@ -40,7 +42,7 @@ class ProductSearchService
             return null;
         }
 
-        return $this->products->paginateSearch($query, $perPage);
+        return $this->products->paginateSearch($query, $filters, $perPage);
     }
 
     /**

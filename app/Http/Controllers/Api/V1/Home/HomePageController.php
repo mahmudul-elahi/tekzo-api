@@ -19,6 +19,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 
 class HomePageController extends Controller
 {
@@ -152,7 +153,11 @@ class HomePageController extends Controller
 
     public function searchProductResult(Request $request): JsonResponse
     {
-        $products = $this->searchService->results($request->input('query', ''), clampPerPage($request->input('per_page'), 12, 48));
+        $products = $this->searchService->results(
+            (string) $request->string('query'),
+            Arr::except($this->listingFilters($request), 'search'),
+            clampPerPage($request->input('per_page'), 12, 48),
+        );
 
         if (! $products instanceof LengthAwarePaginator) {
             return successResponse([

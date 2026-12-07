@@ -8,6 +8,9 @@ use App\Repositories\Coupon\CouponRepository;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Laravel\Scout\EngineManager;
+use Laravel\Scout\Engines\Engine;
+use Mockery;
 use Mockery\MockInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -109,6 +112,45 @@ class ProductListingFilterTest extends TestCase
         $this->assertEquals(40000, $response->json('data.data.0.final_price'));
     }
 
+    /**
+     * @param  array<string, mixed>  $query
+     * @param  array<int, int>  $expectedIds
+     */
+    #[DataProvider('searchQueries')]
+    public function test_search_filters_the_index_matches_before_paging(array $query, array $expectedIds, int $expectedTotal): void
+    {
+        $this->searchIndexReturns([3, 1, 5, 2, 999]);
+
+        $response = $this->getJson('/api/v1/search?'.http_build_query(['query' => 'any', ...$query]))->assertOk();
+
+        $this->assertSame($expectedIds, $response->json('data.data.*.id'));
+        $this->assertSame($expectedTotal, $response->json('data.pagination.total'));
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>, array<int, int>, int}>
+     */
+    public static function searchQueries(): array
+    {
+        return [
+            'no filter keeps relevance order' => [[], [3, 1, 5, 2], 4],
+            'second page continues the order' => [['per_page' => 3, 'page' => 2], [2], 4],
+            'filtered total with paging' => [['brand' => 'apple', 'per_page' => 1], [1], 2],
+            'filters combine' => [['brand' => 'apple', 'stock' => 'in_stock', 'max_price' => 100000], [2], 1],
+            'out of stock' => [['stock' => 'out_of_stock'], [5], 1],
+            'price sort puts sold out last' => [['sort_by' => 'price_asc'], [3, 2, 1, 5], 4],
+            'unknown and empty values are ignored' => [['sort_by' => 'x', 'stock' => 'x', 'brand' => '', 'min_price' => 'x'], [3, 1, 5, 2], 4],
+        ];
+    }
+
+    public function test_search_without_matches_or_query_returns_no_products(): void
+    {
+        $this->searchIndexReturns([]);
+
+        $this->getJson('/api/v1/search?query=nothing')->assertOk()->assertJsonPath('data.pagination.total', 0);
+        $this->getJson('/api/v1/search?query=')->assertOk()->assertJsonPath('data.products', []);
+    }
+
     public function test_used_devices_are_either_in_stock_or_out_of_stock(): void
     {
         $this->usedDevices();
@@ -141,6 +183,18 @@ class ProductListingFilterTest extends TestCase
 
         $this->assertSame([2, 1, 3], $this->getJson('/api/v1/pre-owneds?sort_by=price_desc')->json('data.pre_owneds.*.id'));
         $this->assertSame([1, 2, 3], $this->getJson('/api/v1/pre-owneds?sort_by=price_asc')->json('data.pre_owneds.*.id'));
+    }
+
+    /**
+     * @param  array<int, int>  $ids
+     */
+    private function searchIndexReturns(array $ids): void
+    {
+        $engine = Mockery::mock(Engine::class);
+        $engine->shouldReceive('keys')->andReturn(collect($ids));
+
+        app(EngineManager::class)->extend('fake', fn () => $engine);
+        config(['scout.driver' => 'fake']);
     }
 
     private function usedDevices(): void

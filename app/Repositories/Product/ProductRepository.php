@@ -16,6 +16,11 @@ use Illuminate\Support\Facades\DB;
 
 class ProductRepository extends BaseRepository
 {
+    /**
+     * Meilisearch returns at most this many matches (its default maxTotalHits).
+     */
+    private const int MAX_SEARCH_MATCHES = 1000;
+
     public function __construct(Product $product)
     {
         $this->model = $product;
@@ -415,24 +420,59 @@ class ProductRepository extends BaseRepository
     }
 
     /**
-     * Paginated full search results from the search index.
+     * Paginated full search results: the search index decides what matches, then the shop
+     * filters narrow it down before paging. Most relevant first; with a price sort, in
+     * stock first and then by price, like the shop listing.
+     *
+     * @param  array{brand: mixed, category: mixed, stock: mixed, min_price: mixed, max_price: mixed, sort_by: mixed}  $filters
      */
-    public function paginateSearch(string $query, int $perPage): LengthAwarePaginator
+    public function paginateSearch(string $query, array $filters, int $perPage): LengthAwarePaginator
     {
-        return Product::search($query)
-            ->query(
-                fn ($q) => $q->with(['category:id,name,slug', 'offerProduct', 'stockVariant' => function ($q) {
+        $ids = Product::search($query, function ($meilisearch, string $query, array $options) {
+            $options['attributesToRetrieve'] = ['id'];
+
+            return $meilisearch->search($query, $options);
+        })
+            ->take(self::MAX_SEARCH_MATCHES)
+            ->keys()
+            ->map(fn (mixed $id): int => (int) $id);
+
+        $isPriceSort = in_array($filters['sort_by'], ['price_asc', 'price_desc'], true);
+
+        $products = $this->query()
+            ->select('products.*')
+            ->whereIntegerInRaw('products.id', $ids)
+            ->whereIn('products.status', [ProductStatus::Active->value, ProductStatus::Comming->value])
+            ->whereHas('brand', function ($q) {
+                $q->where('status', true);
+            })
+            ->with([
+                'category:id,name,slug',
+                'brand:id,name,slug',
+                'offerProduct',
+                'stockVariant' => function ($q) {
                     $q->where('status', '1')
                         ->orderByLowestPrice()
                         ->with(['price']);
-                }])
-                    ->withCount(['reviews', 'cares'])
-                    ->whereIn('status', [ProductStatus::Active->value, ProductStatus::Comming->value])
-                    ->whereHas('brand', function ($q) {
-                        $q->where('status', true);
-                    })
-            )
-            ->paginate($perPage);
+                },
+            ])
+            ->withCount(['reviews', 'cares'])
+            ->when($isPriceSort, function ($q) {
+                $q->addSelect([
+                    'has_stock' => ProductVariant::selectRaw('CASE WHEN MAX(stock) > 0 THEN 1 ELSE 0 END')
+                        ->whereColumn('product_id', 'products.id')
+                        ->where('status', '1'),
+                ])->orderByRaw('has_stock DESC');
+            });
+
+        (new ProductFilter($filters))->apply($products);
+
+        if (! $isPriceSort && $ids->isNotEmpty()) {
+            $relevance = $ids->map(fn (int $id, int $position): string => "WHEN {$id} THEN {$position}")->implode(' ');
+            $products->orderByRaw("CASE products.id {$relevance} END");
+        }
+
+        return $products->orderBy('products.id')->paginate($perPage);
     }
 
     /**
