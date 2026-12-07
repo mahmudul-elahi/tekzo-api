@@ -15,7 +15,10 @@ return [
         'https://www.tekzo.com.bd',
     ],
 
-    'allowed_origins_patterns' => [],
+    // Local development only: the website opened through the dev machine's LAN address.
+    'allowed_origins_patterns' => env('APP_ENV') === 'local'
+        ? ['#^http://192\.168\.\d{1,3}\.\d{1,3}:3000$#']
+        : [],
 
     'allowed_headers' => ['*'],
 

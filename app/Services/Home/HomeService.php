@@ -80,9 +80,10 @@ class HomeService
     /**
      * The latest active flash sale and its products, or null when there is none.
      *
+     * @param  array{search: mixed, brand: mixed, category: mixed, stock: mixed, min_price: mixed, max_price: mixed, sort_by: mixed}  $filters
      * @return array{offer: Offer, products: Collection<int, Product>}|null
      */
-    public function currentFlashSale(): ?array
+    public function currentFlashSale(array $filters): ?array
     {
         $offer = $this->offers->latestActiveFlashSale();
 
@@ -92,7 +93,7 @@ class HomeService
 
         return [
             'offer' => $offer,
-            'products' => $this->products->activeInOffer($offer->id),
+            'products' => $this->products->activeInOffer($offer->id, $filters),
         ];
     }
 
@@ -129,9 +130,12 @@ class HomeService
         return $this->products->latestArrivals();
     }
 
-    public function paginateNewArrivals(int $perPage): LengthAwarePaginator
+    /**
+     * @param  array{search: mixed, brand: mixed, category: mixed, stock: mixed, min_price: mixed, max_price: mixed, sort_by: mixed}  $filters
+     */
+    public function paginateNewArrivals(array $filters, int $perPage): LengthAwarePaginator
     {
-        return $this->products->paginateNewArrivals($perPage);
+        return $this->products->paginateNewArrivals($filters, $perPage);
     }
 
     /**

@@ -55,6 +55,7 @@ class ShopProductResourceCollection extends ResourceCollection
             'is_care' => $product->cares_count > 0,
             'is_offer' => $product->offerProduct !== null,
             'category' => $product->category,
+            'brand' => $product->relationLoaded('brand') ? $product->brand : null,
             'gift' => $product->gift_product_count > 0,
             'avg_rating' => floatval($product->reviews_avg_rating),
             'created_at' => $product->created_at,

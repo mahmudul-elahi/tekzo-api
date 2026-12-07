@@ -3,14 +3,19 @@
 namespace App\Support\Filters\Product;
 
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\DB;
 
 class ProductFilter
 {
-    public function __construct(protected array $filters) {}
+    private const int SEARCH_MAX_LENGTH = 100;
+
+    /**
+     * @param  int|null  $offerId  price products by this offer only (flash sale)
+     */
+    public function __construct(protected array $filters, private readonly ?int $offerId = null) {}
 
     public function apply(Builder $query): Builder
     {
+        $this->applySearchFilter($query);
         $this->applyBrandFilter($query);
         $this->applyStockFilter($query);
         $this->applyPriceRangeFilter($query);
@@ -48,8 +53,7 @@ class ProductFilter
             return;
         }
 
-        // Soft-deleted variants aren't excluded automatically here (same gotcha
-        // applyPriceRangeFilter/applyPriceSortFilter below already work around) —
+        // Soft-deleted variants aren't excluded automatically here —
         // without this, a product whose only "stock=true" row is soft-deleted
         // incorrectly counts as in-stock even though nothing sellable is left.
         $activeVariant = fn ($q) => $q->where('status', '1')->whereNull('deleted_at');
@@ -67,24 +71,33 @@ class ProductFilter
         }
     }
 
-    // MIN / MAX PRICE FILTER
+    // MIN / MAX PRICE FILTER (on the price the card shows, not on any variant)
     private function applyPriceRangeFilter(Builder $query): void
     {
         $minPrice = $this->filters['min_price'] ?? null;
         $maxPrice = $this->filters['max_price'] ?? null;
 
-        if ($minPrice === null && $maxPrice === null) {
+        if (is_numeric($minPrice)) {
+            $query->where(ProductDisplayPrice::query($this->offerId), '>=', ProductDisplayPrice::literal($minPrice));
+        }
+
+        if (is_numeric($maxPrice)) {
+            $query->where(ProductDisplayPrice::query($this->offerId), '<=', ProductDisplayPrice::literal($maxPrice));
+        }
+    }
+
+    // NAME SEARCH
+    private function applySearchFilter(Builder $query): void
+    {
+        $search = $this->filters['search'] ?? null;
+
+        if (! is_string($search) || trim($search) === '') {
             return;
         }
 
-        $query->whereHas('variants.price', function ($q) use ($minPrice, $maxPrice) {
-            if ($minPrice !== null) {
-                $q->where('max_retail_price', '>=', (float) $minPrice);
-            }
-            if ($maxPrice !== null) {
-                $q->where('max_retail_price', '<=', (float) $maxPrice);
-            }
-        });
+        $term = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_substr(trim($search), 0, self::SEARCH_MAX_LENGTH));
+
+        $query->whereRaw("LOWER(products.product_name) LIKE ? ESCAPE '!'", ['%'.mb_strtolower($term).'%']);
     }
 
     //  PRICE SORT FILTER
@@ -92,31 +105,12 @@ class ProductFilter
     {
         $sortBy = $this->filters['sort_by'] ?? null;
 
-        if (! in_array($sortBy, ['price_asc', 'price_desc'])) {
+        if (! in_array($sortBy, ['price_asc', 'price_desc'], true)) {
             return;
         }
 
-        $direction = $sortBy === 'price_asc' ? 'asc' : 'desc';
-
-        $query->addSelect([
-            // The lowest final (post-discount) price, not the raw max_retail_price —
-            // otherwise a product with a small discount can outrank a cheaper product
-            // that has a bigger discount, since the sort wouldn't match what's displayed.
-            'min_price' => DB::table('variant_prices')
-                ->join('product_variants', 'product_variants.id', '=', 'variant_prices.product_variant_id')
-                ->whereColumn('product_variants.product_id', 'products.id')
-                ->whereNull('product_variants.deleted_at')
-                ->where('product_variants.status', '1')
-                ->where('variant_prices.max_retail_price', '>', 0)
-                ->selectRaw('MIN(
-                    CASE
-                        WHEN variant_prices.discount_percent > 0 THEN variant_prices.max_retail_price - (variant_prices.max_retail_price * variant_prices.discount_percent / 100)
-                        WHEN variant_prices.discount_fixed > 0   THEN variant_prices.max_retail_price - variant_prices.discount_fixed
-                        ELSE variant_prices.max_retail_price
-                    END
-                )'),
-        ])
-            ->orderByRaw('min_price IS NULL ASC')
-            ->orderBy('min_price', $direction);
+        $query->addSelect(['display_price' => ProductDisplayPrice::query($this->offerId)])
+            ->orderByRaw('display_price IS NULL ASC')
+            ->orderBy('display_price', $sortBy === 'price_asc' ? 'asc' : 'desc');
     }
 }

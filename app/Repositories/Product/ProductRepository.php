@@ -3,9 +3,11 @@
 namespace App\Repositories\Product;
 
 use App\Enums\ProductStatus;
+use App\Models\PreOwned\PreOwned;
 use App\Models\Product\Product;
 use App\Models\Product\ProductVariant;
 use App\Repositories\BaseRepository;
+use App\Support\Filters\Product\ProductDisplayPrice;
 use App\Support\Filters\Product\ProductFilter;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -149,7 +151,7 @@ class ProductRepository extends BaseRepository
      * Visible products in the given categories, optionally narrowed to one brand, with listing filters applied.
      *
      * @param  array<int, int>  $categoryIds
-     * @param  array{stock: mixed, min_price: mixed, max_price: mixed}  $filters
+     * @param  array{search: mixed, stock: mixed, min_price: mixed, max_price: mixed}  $filters
      */
     public function visibleInCategoriesQuery(array $categoryIds, ?string $brandSlug, array $filters): Builder
     {
@@ -197,7 +199,7 @@ class ProductRepository extends BaseRepository
     /**
      * Paginate a brand's visible products: in-stock first, then by display price, numbering and id.
      *
-     * @param  array{stock: mixed, min_price: mixed, max_price: mixed}  $filters
+     * @param  array{search: mixed, stock: mixed, min_price: mixed, max_price: mixed}  $filters
      */
     public function paginateBrandListing(int $brandId, array $filters, ?string $categorySlug, ?string $sortBy, int $perPage): LengthAwarePaginator
     {
@@ -254,13 +256,16 @@ class ProductRepository extends BaseRepository
     }
 
     /**
-     * Active products in an offer, in-stock first, then by numbering.
+     * Active products in an offer, in-stock first, then by price when a price sort is
+     * given, then by numbering.
      *
+     * @param  array{search: mixed, brand: mixed, category: mixed, stock: mixed, min_price: mixed, max_price: mixed, sort_by: mixed}  $filters
      * @return Collection<int, Product>
      */
-    public function activeInOffer(int $offerId): Collection
+    public function activeInOffer(int $offerId, array $filters): Collection
     {
         return $this->query()
+            ->select('products.*')
             ->whereHas('offerProduct', function ($query) use ($offerId) {
                 $query->where('offer_id', $offerId);
             })
@@ -271,17 +276,22 @@ class ProductRepository extends BaseRepository
                     ->where('status', '1')
                     ->limit(1),
             ])
-            ->with(['category:id,name,slug', 'offerProduct' => function ($query) use ($offerId) {
+            ->with(['category:id,name,slug', 'brand:id,name,slug,primary_logo', 'offerProduct' => function ($query) use ($offerId) {
                 $query->where('offer_id', $offerId);
             }, 'stockVariant' => function ($q) {
                 $q->where('status', '1')
+                    ->orderByLowestPrice()
                     ->with(['price']);
             }])
 
             ->withCount(['offerProduct', 'cares'])
             ->withAvg('reviews', 'rating')
             ->orderByRaw('has_stock DESC')
+            ->tap(function ($query) use ($filters, $offerId) {
+                (new ProductFilter($filters, $offerId))->apply($query);
+            })
             ->orderBy('numbering', 'asc')
+            ->orderBy('products.id', 'asc')
             ->get();
     }
 
@@ -324,11 +334,14 @@ class ProductRepository extends BaseRepository
     }
 
     /**
-     * Paginated arrivals created in the last 30 days, newest first.
+     * Paginated arrivals created in the last 30 days, newest first. With a price sort:
+     * in stock first, then by price, like the shop listing.
+     *
+     * @param  array{search: mixed, brand: mixed, category: mixed, stock: mixed, min_price: mixed, max_price: mixed, sort_by: mixed}  $filters
      */
-    public function paginateNewArrivals(int $perPage): LengthAwarePaginator
+    public function paginateNewArrivals(array $filters, int $perPage): LengthAwarePaginator
     {
-        return $this->newArrivalsQuery([
+        $query = $this->newArrivalsQuery([
             'id',
             'slug',
             'product_image',
@@ -345,8 +358,21 @@ class ProductRepository extends BaseRepository
             'is_refurbished',
             'purchase_point',
             'booking_amount',
-        ])
-            ->paginate($perPage);
+        ])->with('brand:id,name,slug');
+
+        if (in_array($filters['sort_by'], ['price_asc', 'price_desc'], true)) {
+            $query->reorder()
+                ->addSelect([
+                    'has_stock' => ProductVariant::selectRaw('CASE WHEN MAX(stock) > 0 THEN 1 ELSE 0 END')
+                        ->whereColumn('product_id', 'products.id')
+                        ->where('status', '1'),
+                ])
+                ->orderByRaw('has_stock DESC');
+        }
+
+        (new ProductFilter($filters))->apply($query);
+
+        return $query->orderByDesc('products.id')->paginate($perPage);
     }
 
     /**
@@ -397,6 +423,7 @@ class ProductRepository extends BaseRepository
             ->query(
                 fn ($q) => $q->with(['category:id,name,slug', 'offerProduct', 'stockVariant' => function ($q) {
                     $q->where('status', '1')
+                        ->orderByLowestPrice()
                         ->with(['price']);
                 }])
                     ->withCount(['reviews', 'cares'])
@@ -413,7 +440,7 @@ class ProductRepository extends BaseRepository
      * Without a price sort, then by numbering and newest; with one, the filter's
      * price ordering comes next and the id is the final tiebreaker.
      *
-     * @param  array{brand: mixed, category: mixed, stock: mixed, min_price: mixed, max_price: mixed, sort_by: mixed}  $filters
+     * @param  array{search: mixed, brand: mixed, category: mixed, stock: mixed, min_price: mixed, max_price: mixed, sort_by: mixed}  $filters
      */
     public function paginateShop(array $filters, int $perPage, mixed $page): LengthAwarePaginator
     {
@@ -459,6 +486,7 @@ class ProductRepository extends BaseRepository
             })
             ->with([
                 'category:id,name,slug',
+                'brand:id,name,slug',
                 'offerProduct',
                 'stockVariant' => function ($query) {
                     $query->where('status', '1')
@@ -503,21 +531,21 @@ class ProductRepository extends BaseRepository
      * Active refurbished products from active brands with a stock variant, in stock first.
      * Sorting follows the same rules as the shop listing.
      *
-     * @param  array{brand: mixed, stock: mixed, min_price: mixed, max_price: mixed, sort_by: mixed}  $filters
+     * @param  array{search: mixed, brand: mixed, category: mixed, stock: mixed, min_price: mixed, max_price: mixed, sort_by: mixed}  $filters
      */
     public function paginateRefurbished(array $filters, int $perPage): LengthAwarePaginator
     {
         $isPriceSort = in_array($filters['sort_by'], ['price_asc', 'price_desc']);
 
         $query = $this->query()
-            ->select('id', 'slug', 'product_name', 'headline', 'product_image', 'category_id', 'has_official_warranty', 'is_chinese', 'is_unofficial', 'is_refurbished', 'purchase_point', 'booking_amount')
+            ->select('id', 'slug', 'product_name', 'headline', 'product_image', 'category_id', 'brand_id', 'has_official_warranty', 'is_chinese', 'is_unofficial', 'is_refurbished', 'purchase_point', 'booking_amount')
             ->where('status', ProductStatus::Active->value)
             ->where('is_refurbished', true)
             ->whereHas('brand', function ($query) {
                 $query->where('status', true);
             })
             ->whereHas('stockVariant')
-            ->with(['category:id,name,slug', 'offerProduct', 'stockVariant' => function ($q) {
+            ->with(['category:id,name,slug', 'brand:id,name,slug', 'offerProduct', 'stockVariant' => function ($q) {
                 $q->where('status', '1')
                     ->orderByLowestPrice()
                     ->with(['price']);
@@ -590,61 +618,50 @@ class ProductRepository extends BaseRepository
     }
 
     /**
-     * Products that have pre-owned units matching the stock/price filters, each with those
-     * units, their count and price range. Apple first when no sort is given.
+     * Products that have pre-owned units, one card per product.
+     *
+     * The card shows the cheapest available unit, or the cheapest sold one when every unit
+     * is sold. Stock, price and sorting all use that unit, so a product is either in stock
+     * or out of stock. In stock first, except for "newest"; Apple next when no sort is given.
      *
      * @param  array{brand: ?string, category: ?string, search: ?string, stock: mixed, min_price: mixed, max_price: mixed, sort_by: mixed}  $filters
      */
     public function paginateWithPreOwnedUnits(array $filters, int $perPage): LengthAwarePaginator
     {
         $stock = $filters['stock'];
-        $minPrice = $filters['min_price'];
-        $maxPrice = $filters['max_price'];
         $sortBy = $filters['sort_by'];
+        $isPriceSort = in_array($sortBy, ['price_asc', 'price_desc'], true);
 
-        $preOwnedConstraint = function ($query) use ($stock, $minPrice, $maxPrice) {
-            if ($stock === 'in_stock') {
-                $query->where('is_sold', false);
-            } elseif ($stock === 'out_of_stock') {
-                $query->where('is_sold', true);
-            }
-
-            if ($minPrice !== null && $minPrice !== '') {
-                $query->where('price', '>=', $minPrice);
-            }
-
-            if ($maxPrice !== null && $maxPrice !== '') {
-                $query->where('price', '<=', $maxPrice);
-            }
-        };
+        $available = fn ($query) => $query->where('is_sold', false);
+        $cardUnitFirst = fn ($query) => $query->orderBy('is_sold')->orderBy('price')->orderBy('id');
+        $cardPrice = fn () => $cardUnitFirst(
+            PreOwned::query()->select('price')->whereColumn('product_id', 'products.id')
+        )->limit(1);
 
         return $this->query()
-            ->when($filters['brand'] !== null, function ($query) use ($filters) {
-                $query->whereHas('brand', function ($q) use ($filters) {
-                    $q->where('slug', $filters['brand']);
-                });
-            })
-            ->when($filters['category'] !== null, function ($query) use ($filters) {
-                $query->whereHas('category', function ($q) use ($filters) {
-                    $q->where('slug', $filters['category']);
-                });
-            })
-            ->when($filters['search'] !== null, function ($query) use ($filters) {
-                $query->whereRaw('LOWER(product_name) LIKE ?', ['%'.strtolower($filters['search']).'%']);
-            })
             ->select(['id', 'product_name', 'slug', 'headline', 'category_id', 'brand_id'])
-            ->whereHas('preOwned', $preOwnedConstraint)
-            ->withCount(['preOwned as total_pre_owned' => $preOwnedConstraint])
-            ->withMin(['preOwned' => $preOwnedConstraint], 'price')
-            ->withMax(['preOwned' => $preOwnedConstraint], 'price')
-            ->with(['preOwned' => $preOwnedConstraint, 'category:id,name,slug', 'brand:id,name,slug'])
-            ->when($sortBy === 'price_asc', fn ($query) => $query->orderBy('pre_owned_min_price', 'asc')->orderBy('id', 'asc'))
-            ->when($sortBy === 'price_desc', fn ($query) => $query->orderBy('pre_owned_min_price', 'desc')->orderBy('id', 'asc'))
-            ->when($sortBy === 'newest', fn ($query) => $query->orderByDesc('id'))
-            ->when(! $sortBy, function ($query) {
-                $query->orderByRaw("CASE WHEN (SELECT slug FROM brands WHERE brands.id = products.brand_id) = 'apple' THEN 0 ELSE 1 END ASC")
-                    ->orderByDesc('id');
+            ->tap(function ($query) use ($filters) {
+                (new ProductFilter([
+                    'brand' => $filters['brand'],
+                    'category' => $filters['category'],
+                    'search' => $filters['search'],
+                ]))->apply($query);
             })
+            ->whereHas('preOwned')
+            ->when($stock === 'in_stock', fn ($query) => $query->whereHas('preOwned', $available))
+            ->when($stock === 'out_of_stock', fn ($query) => $query->whereDoesntHave('preOwned', $available))
+            ->when(is_numeric($filters['min_price']), fn ($query) => $query->where($cardPrice(), '>=', ProductDisplayPrice::literal($filters['min_price'])))
+            ->when(is_numeric($filters['max_price']), fn ($query) => $query->where($cardPrice(), '<=', ProductDisplayPrice::literal($filters['max_price'])))
+            ->withCount(['preOwned as total_pre_owned' => $available])
+            ->withMax(['preOwned as available_max_price' => $available], 'price')
+            ->withMax('preOwned', 'price')
+            ->with(['preOwned' => $cardUnitFirst, 'category:id,name,slug', 'brand:id,name,slug'])
+            ->when($sortBy !== 'newest', fn ($query) => $query->orderByRaw('CASE WHEN total_pre_owned > 0 THEN 0 ELSE 1 END'))
+            ->when($isPriceSort, fn ($query) => $query->orderBy($cardPrice(), $sortBy === 'price_asc' ? 'asc' : 'desc')->orderBy('id'))
+            ->when(! $sortBy, function ($query) {
+                $query->orderByRaw("CASE WHEN (SELECT slug FROM brands WHERE brands.id = products.brand_id) = 'apple' THEN 0 ELSE 1 END ASC");
+            })
+            ->when(! $isPriceSort, fn ($query) => $query->orderByDesc('id'))
             ->paginate($perPage);
     }
 
@@ -747,32 +764,19 @@ class ProductRepository extends BaseRepository
      * Sub-selects used to sort listings.
      *
      * - has_stock: 1 when any active variant is in stock.
-     * - display_price: the lowest final (post-discount) price across active variants,
-     *   matching the card price from orderByLowestPrice()/stockVariant. Variants with a
-     *   placeholder max_retail_price of 0 are skipped, so products with no valid price
-     *   get NULL and always sort last ("display_price IS NULL ASC").
+     * - display_price: the final_price the card shows; NULL (always sorted last) when the
+     *   product has no real price.
      *
-     * @return array<string, Builder>
+     * @return array<string, Builder|\Illuminate\Database\Query\Builder>
      */
     private function listingPriceSelects(): array
     {
         return [
-            'has_stock' => ProductVariant::selectRaw('IF(MAX(stock) > 0, 1, 0)')
+            'has_stock' => ProductVariant::selectRaw('CASE WHEN MAX(stock) > 0 THEN 1 ELSE 0 END')
                 ->whereColumn('product_id', 'products.id')
                 ->where('status', '1')
                 ->limit(1),
-            'display_price' => ProductVariant::query()
-                ->join('variant_prices', 'variant_prices.product_variant_id', '=', 'product_variants.id')
-                ->whereColumn('product_variants.product_id', 'products.id')
-                ->where('product_variants.status', '1')
-                ->where('variant_prices.max_retail_price', '>', 0)
-                ->selectRaw('MIN(
-                        CASE
-                            WHEN variant_prices.discount_percent > 0 THEN variant_prices.max_retail_price - (variant_prices.max_retail_price * variant_prices.discount_percent / 100)
-                            WHEN variant_prices.discount_fixed > 0   THEN variant_prices.max_retail_price - variant_prices.discount_fixed
-                            ELSE variant_prices.max_retail_price
-                        END
-                    )'),
+            'display_price' => ProductDisplayPrice::query(),
         ];
     }
 }

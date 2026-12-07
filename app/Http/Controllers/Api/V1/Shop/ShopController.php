@@ -22,6 +22,7 @@ class ShopController extends Controller
     {
         $shops = $this->shopService->paginateShop(
             [
+                'search' => $request->input('search'),
                 'brand' => $request->input('brand'),
                 'category' => $request->input('category'),
                 'stock' => $request->input('stock'),
@@ -29,7 +30,7 @@ class ShopController extends Controller
                 'max_price' => $request->input('max_price'),
                 'sort_by' => $request->input('sort_by'),
             ],
-            min((int) $request->input('per_page', 12), 48),
+            clampPerPage($request->input('per_page'), 12, 48),
             $request->input('page', 1),
         );
 

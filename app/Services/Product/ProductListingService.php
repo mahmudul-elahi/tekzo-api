@@ -25,7 +25,7 @@ class ProductListingService
      * A category with a page of its (and its descendants') products set as the "products" relation,
      * and every brand present in the filtered results as "available_brands".
      *
-     * @param  array{brand: ?string, stock: mixed, min_price: mixed, max_price: mixed, sort_by: ?string, per_page: int}  $options
+     * @param  array{brand: ?string, search: mixed, stock: mixed, min_price: mixed, max_price: mixed, sort_by: ?string, per_page: int}  $options
      */
     public function categoryWithProducts(string $slug, array $options): ?Category
     {
@@ -56,7 +56,7 @@ class ProductListingService
     /**
      * A brand with a page of its visible products set as the "products" relation.
      *
-     * @param  array{category: ?string, stock: mixed, min_price: mixed, max_price: mixed, sort_by: ?string, per_page: int}  $options
+     * @param  array{category: ?string, search: mixed, stock: mixed, min_price: mixed, max_price: mixed, sort_by: ?string, per_page: int}  $options
      */
     public function brandWithProducts(string $slug, array $options): ?Brand
     {
@@ -81,11 +81,12 @@ class ProductListingService
 
     /**
      * @param  array<string, mixed>  $options
-     * @return array{stock: mixed, min_price: mixed, max_price: mixed}
+     * @return array{search: mixed, stock: mixed, min_price: mixed, max_price: mixed}
      */
     private function filters(array $options): array
     {
         return [
+            'search' => $options['search'],
             'stock' => $options['stock'],
             'min_price' => $options['min_price'],
             'max_price' => $options['max_price'],

@@ -116,6 +116,7 @@ class ProductController extends Controller
     {
         $category = $this->listingService->categoryWithProducts($slug, [
             'brand' => $request->filled('brand') ? $request->input('brand') : null,
+            'search' => $request->input('search'),
             'stock' => $request->input('stock'),
             'min_price' => $request->input('min_price'),
             'max_price' => $request->input('max_price'),
@@ -134,6 +135,7 @@ class ProductController extends Controller
     {
         $brand = $this->listingService->brandWithProducts($slug, [
             'category' => $request->filled('category') ? $request->input('category') : null,
+            'search' => $request->input('search'),
             'stock' => $request->input('stock'),
             'min_price' => $request->input('min_price'),
             'max_price' => $request->input('max_price'),

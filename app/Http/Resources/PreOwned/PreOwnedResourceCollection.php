@@ -20,6 +20,8 @@ class PreOwnedResourceCollection extends ResourceCollection
      */
     public function toArray(Request $request): array
     {
+        $categories = $this->preOwnedCategory();
+
         return [
             'pre_owneds' => $this->collection->map(function ($data) {
                 $preOwned = $data?->preOwned;
@@ -34,12 +36,12 @@ class PreOwnedResourceCollection extends ResourceCollection
                     'final_price' => $preOwned->price,
                     'discount_amount' => null,
                     'discount_label' => null,
-                    'is_stock' => true,
+                    'is_stock' => ! $preOwned->is_sold,
                     'total_pre_owned' => $data?->total_pre_owned ?? 0,
                     'total_review' => 0,
                     'price_range' => [
-                        'min' => (float) ($data->pre_owned_min_price ?? 0),
-                        'max' => (float) ($data->pre_owned_max_price ?? 0),
+                        'min' => (float) $preOwned->price,
+                        'max' => (float) ($data->available_max_price ?? $data->pre_owned_max_price ?? 0),
                     ],
                     'category' => $data?->category,
                     'brand' => $data?->brand,
@@ -47,7 +49,9 @@ class PreOwnedResourceCollection extends ResourceCollection
                 ];
             }),
             'brands' => $this->preOwnedBrand(),
-            'categoryes' => $this->preOwnedCategory(),
+            'categories' => $categories,
+            // Misspelled key, kept until both websites read "categories".
+            'categoryes' => $categories,
             'seoData' => $this->seoData(),
             'pagination' => $this->buildPagination(),
         ];

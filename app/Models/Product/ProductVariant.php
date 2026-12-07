@@ -62,24 +62,25 @@ class ProductVariant extends Model
         // Some variants have a placeholder max_retail_price of 0 (bad/incomplete data).
         // Push those last so a product with any real-priced variant never displays ৳0 —
         // only falls back to a 0-priced variant if literally none of them have a real price.
-        $query->orderByRaw('(
+        // ProductDisplayPrice repeats this order in SQL: change both together.
+        $query->orderByRaw('COALESCE((
             SELECT CASE
                 WHEN vp.discount_percent > 0 THEN vp.max_retail_price - (vp.max_retail_price * vp.discount_percent / 100)
                 WHEN vp.discount_fixed > 0   THEN vp.max_retail_price - vp.discount_fixed
                 ELSE vp.max_retail_price
             END <= 0
             FROM variant_prices vp
-            WHERE vp.product_variant_id = product_variants.id
+            WHERE vp.product_variant_id = product_variants.id AND vp.deleted_at IS NULL
             LIMIT 1
-        ) ASC')->orderByRaw('(
+        ), 1) ASC')->orderByRaw('(
             SELECT CASE
                 WHEN vp.discount_percent > 0 THEN vp.max_retail_price - (vp.max_retail_price * vp.discount_percent / 100)
                 WHEN vp.discount_fixed > 0   THEN vp.max_retail_price - vp.discount_fixed
                 ELSE vp.max_retail_price
             END
             FROM variant_prices vp
-            WHERE vp.product_variant_id = product_variants.id
+            WHERE vp.product_variant_id = product_variants.id AND vp.deleted_at IS NULL
             LIMIT 1
-        ) ASC');
+        ) ASC')->orderBy('product_variants.id');
     }
 }

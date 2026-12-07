@@ -18,7 +18,9 @@ class RefurbishedController extends Controller
     {
         $products = $this->shopService->paginateRefurbished(
             [
+                'search' => $request->input('search'),
                 'brand' => $request->input('brand'),
+                'category' => $request->input('category'),
                 'stock' => $request->input('stock'),
                 'min_price' => $request->input('min_price'),
                 'max_price' => $request->input('max_price'),

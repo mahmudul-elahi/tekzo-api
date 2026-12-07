@@ -80,9 +80,9 @@ class HomePageController extends Controller
         return successResponse(ProductResource::collection($this->homeService->flashSaleBlockProducts()));
     }
 
-    public function flashSale(): JsonResponse
+    public function flashSale(Request $request): JsonResponse
     {
-        $flashSale = $this->homeService->currentFlashSale();
+        $flashSale = $this->homeService->currentFlashSale($this->listingFilters($request));
 
         if (! $flashSale) {
             return successResponse(['products' => [], 'offer' => null]);
@@ -107,9 +107,12 @@ class HomePageController extends Controller
 
     public function newArrival(Request $request): JsonResponse
     {
-        $perPage = min((int) $request->input('per_page', 12), 48);
+        $products = $this->homeService->paginateNewArrivals(
+            $this->listingFilters($request),
+            clampPerPage($request->input('per_page'), 12, 48),
+        );
 
-        return successResponse(new ShopProductResourceCollection($this->homeService->paginateNewArrivals($perPage)));
+        return successResponse(new ShopProductResourceCollection($products));
     }
 
     public function news(): JsonResponse
@@ -169,5 +172,21 @@ class HomePageController extends Controller
     public function homePreOwnedProduct(): JsonResponse
     {
         return successResponse(PreOwnedResource::collection($this->homeService->latestPreOwneds()));
+    }
+
+    /**
+     * @return array{search: mixed, brand: mixed, category: mixed, stock: mixed, min_price: mixed, max_price: mixed, sort_by: mixed}
+     */
+    private function listingFilters(Request $request): array
+    {
+        return [
+            'search' => $request->input('search'),
+            'brand' => $request->input('brand'),
+            'category' => $request->input('category'),
+            'stock' => $request->input('stock'),
+            'min_price' => $request->input('min_price'),
+            'max_price' => $request->input('max_price'),
+            'sort_by' => $request->input('sort_by'),
+        ];
     }
 }

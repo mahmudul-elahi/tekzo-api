@@ -17,7 +17,7 @@ class ShopService
     ) {}
 
     /**
-     * @param  array{brand: mixed, category: mixed, stock: mixed, min_price: mixed, max_price: mixed, sort_by: mixed}  $filters
+     * @param  array{search: mixed, brand: mixed, category: mixed, stock: mixed, min_price: mixed, max_price: mixed, sort_by: mixed}  $filters
      */
     public function paginateShop(array $filters, int $perPage, mixed $page): LengthAwarePaginator
     {
@@ -33,7 +33,7 @@ class ShopService
     }
 
     /**
-     * @param  array{brand: mixed, stock: mixed, min_price: mixed, max_price: mixed, sort_by: mixed}  $filters
+     * @param  array{search: mixed, brand: mixed, category: mixed, stock: mixed, min_price: mixed, max_price: mixed, sort_by: mixed}  $filters
      */
     public function paginateRefurbished(array $filters, int $perPage): LengthAwarePaginator
     {
