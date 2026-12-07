@@ -29,13 +29,13 @@ class OrderConfirmJob implements ShouldQueue
 
     /**
      * Email the customer the order confirmation with the invoice PDF attached. The PDF is the
-     * same one the invoice download serves (InvoiceService::pdf), with the confirmation logo.
+     * same one the invoice download serves (InvoiceService::pdf).
      */
     public function handle(InvoiceService $invoices): void
     {
         $order = $this->order->load('contact');
 
-        $pdf = $invoices->pdf($order, config('services.invoice.confirm_logo_url', 'https://salamat-innovation.s3.ap-south-1.amazonaws.com/575/TEKZO-Logo-1000x500.png'));
+        $pdf = $invoices->pdf($order);
 
         $pdfData = $pdf->output();
 

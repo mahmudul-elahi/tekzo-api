@@ -84,9 +84,4 @@ return [
         'audiences' => array_filter(explode(',', (string) env('APPLE_EXTRA_AUDIENCES', ''))),
     ],
 
-    'invoice' => [
-        'download_logo_url' => env('INVOICE_DOWNLOAD_LOGO_URL', 'https://d2c2zgda4zwbg9.cloudfront.net/481/TEKZO-Logo-1000x1000.png'),
-        'confirm_logo_url' => env('INVOICE_CONFIRM_LOGO_URL', 'https://salamat-innovation.s3.ap-south-1.amazonaws.com/575/TEKZO-Logo-1000x500.png'),
-    ],
-
 ];

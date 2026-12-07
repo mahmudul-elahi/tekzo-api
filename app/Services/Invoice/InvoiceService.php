@@ -20,9 +20,9 @@ class InvoiceService
 
     /**
      * The A4 invoice PDF, with line totals, care charges, points and a barcode of the invoice number.
-     * Used for the invoice download and the order confirmation email (with its own logo).
+     * Used for the invoice download and the order confirmation email.
      */
-    public function pdf(Order $order, ?string $logo = null): DomPdf
+    public function pdf(Order $order): DomPdf
     {
         $order->load([
             'contact:id,name,phone,email',
@@ -70,7 +70,7 @@ class InvoiceService
             'order' => $order,
             'customer' => $order->contact,
             'items' => $order->orderLists,
-            'logo' => $logo ?? config('services.invoice.download_logo_url', 'https://d2c2zgda4zwbg9.cloudfront.net/481/TEKZO-Logo-1000x1000.png'),
+            'logo' => public_path('asset/tekzo-logo.png'),
             'totalDiscount' => $totalDiscount,
         ];
 

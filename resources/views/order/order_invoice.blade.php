@@ -69,7 +69,7 @@
         .website {
             color: #666;
             font-size: 11px;
-            margin-top: -5px;
+            margin-top: 6px;
         }
 
         .contact-info {
@@ -291,7 +291,7 @@
                 <img
                     src="{{$logo}}"
                     alt="Tekzo Logo"
-                    style="height: 45px; width: auto; display: block;" />
+                    style="height: 30px; width: auto; display: block;" />
                 <div class="website">www.tekzo.com.bd</div>
             </div>
             <div class="contact-info">
