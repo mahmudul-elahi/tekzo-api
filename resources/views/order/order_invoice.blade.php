@@ -70,6 +70,8 @@
             color: #666;
             font-size: 11px;
             margin-top: 6px;
+            width: 134px; /* logo width */
+            text-align: center;
         }
 
         .contact-info {
