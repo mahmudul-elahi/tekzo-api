@@ -31,14 +31,15 @@ class InvoiceService
             'orderLists' => function ($query) {
                 $query->with([
                     'preOwned.attributes.attributeValue',
-                    'product:id,product_name,product_image,warranty_day,purchase_point',
+                    // without scopes: an ordered product may since be deleted or switched off for online sale
+                    'product' => fn ($query) => $query->withoutGlobalScopes()->select('id', 'product_name', 'product_image', 'warranty_day', 'purchase_point'),
                     'variant.attributeValues',
                     'variant.attributeValues.attribute',
                     'giftProductVariant' => function ($query) {
-                        $query->with(
-                            'product:id,product_name,product_image',
+                        $query->with([
+                            'product' => fn ($query) => $query->withoutGlobalScopes()->select('id', 'product_name', 'product_image'),
                             'productVariant.attributeValues',
-                        );
+                        ]);
                     },
                     'productCare' => function ($query) {
                         $query->with('care:id,name,value');
