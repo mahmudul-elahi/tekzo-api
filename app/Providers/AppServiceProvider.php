@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Support\InternalApiToken;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
@@ -35,23 +36,46 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(5)->by(InternalApiToken::clientIp($request).'|'.$login);
         });
 
+        // Per number: stops one phone or inbox being flooded with codes. Per
+        // visitor IP: looser, because many mobile customers share one public IP.
         RateLimiter::for('otp-send', function (Request $request) {
             $target = (string) ($request->input('email') ?? $request->input('phone_number') ?? $request->input('phone') ?? '');
 
             return [
-                Limit::perMinutes(10, 3)->by(InternalApiToken::clientIp($request)),
-                Limit::perMinutes(10, 3)->by($target),
+                Limit::perMinutes(10, 10)->by(InternalApiToken::clientIp($request))
+                    ->response(fn (Request $request, array $headers) => $this->tooManyOtpRequests($headers, 'from this connection')),
+                Limit::perMinutes(10, 3)->by($target)
+                    ->response(fn (Request $request, array $headers) => $this->tooManyOtpRequests($headers, 'for this number')),
             ];
         });
 
         RateLimiter::for('otp-verify', function (Request $request) {
             $target = (string) ($request->input('email') ?? $request->input('phone_number') ?? $request->input('phone') ?? '');
 
-            return Limit::perMinutes(10, 5)->by(InternalApiToken::clientIp($request).'|'.$target);
+            return Limit::perMinutes(10, 5)->by(InternalApiToken::clientIp($request).'|'.$target)
+                ->response(fn (Request $request, array $headers) => response()->json([
+                    'message' => 'Too many wrong codes. Please wait '.$this->minutesUntilRetry($headers).' and try again, or request a new code.',
+                ], 429, $headers));
         });
 
         RateLimiter::for('public-write', fn (Request $request) => Limit::perMinute(10)->by(InternalApiToken::clientIp($request)));
 
         RateLimiter::for('invoice-tracking', fn (Request $request) => Limit::perMinute(10)->by(InternalApiToken::clientIp($request)));
+    }
+
+    /** @param  array<string, mixed>  $headers */
+    private function tooManyOtpRequests(array $headers, string $scope): JsonResponse
+    {
+        return response()->json([
+            'message' => "Too many OTP requests {$scope}. Please wait {$this->minutesUntilRetry($headers)} and try again.",
+        ], 429, $headers);
+    }
+
+    /** @param  array<string, mixed>  $headers */
+    private function minutesUntilRetry(array $headers): string
+    {
+        $minutes = max(1, (int) ceil(((int) ($headers['Retry-After'] ?? 60)) / 60));
+
+        return $minutes === 1 ? '1 minute' : "{$minutes} minutes";
     }
 }
