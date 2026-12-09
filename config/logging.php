@@ -75,6 +75,16 @@ return [
             'replace_placeholders' => true,
         ],
 
+        // Every SMS sent through the gateway, with its message id, regardless
+        // of LOG_LEVEL, so a "didn't get the SMS" report can be traced.
+        'sms' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/sms.log'),
+            'level' => 'info',
+            'days' => 30,
+            'replace_placeholders' => true,
+        ],
+
         'slack' => [
             'driver' => 'slack',
             'url' => env('LOG_SLACK_WEBHOOK_URL'),

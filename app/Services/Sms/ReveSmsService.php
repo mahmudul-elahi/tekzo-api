@@ -33,7 +33,7 @@ class ReveSmsService
                 'messageContent' => $messageContent,
             ]);
         } catch (ConnectionException $e) {
-            Log::warning('REVE SMS gateway unreachable', ['to' => $to, 'error' => $e->getMessage()]);
+            Log::channel('sms')->warning('REVE SMS gateway unreachable', ['to' => $to, 'error' => $e->getMessage()]);
 
             return ['success' => false, 'message' => 'SMS gateway unreachable.'];
         }
@@ -41,12 +41,12 @@ class ReveSmsService
         $data = $response->json();
 
         if (isset($data['Status']) && (string) $data['Status'] === '0') {
-            Log::info('REVE SMS accepted', ['to' => $to, 'message_id' => $data['Message_ID'] ?? null]);
+            Log::channel('sms')->info('REVE SMS accepted', ['to' => $to, 'message_id' => $data['Message_ID'] ?? null]);
 
             return ['success' => true, 'message_id' => $data['Message_ID'] ?? null];
         }
 
-        Log::warning('REVE SMS rejected', ['to' => $to, 'http_status' => $response->status(), 'response' => $response->body()]);
+        Log::channel('sms')->warning('REVE SMS rejected', ['to' => $to, 'http_status' => $response->status(), 'response' => $response->body()]);
 
         $errorMessage = match ((string) ($data['Status'] ?? '')) {
             '109' => 'User not provided/deleted or API key is missing.',
