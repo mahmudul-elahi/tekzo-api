@@ -43,4 +43,15 @@ class GuestPhoneController extends Controller
 
         return responseMessage('Phone number updated successfully');
     }
+
+    /**
+     * Guest checkout settings the website needs before showing the form.
+     * Never response-cached, so switching GUEST_CHECKOUT_OTP takes effect at once.
+     */
+    public function checkoutConfig(): JsonResponse
+    {
+        return response()->json(['data' => [
+            'otp_required' => (bool) config('services.guest_checkout.otp_required'),
+        ]]);
+    }
 }

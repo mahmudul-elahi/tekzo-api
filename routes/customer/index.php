@@ -114,6 +114,9 @@ Route::group(['prefix' => 'v1/customer', 'as' => 'customer.'], function (Router 
     $router->get('invoice-download', [InvoiceDownloadController::class, 'invoiceDownload'])->middleware('throttle:invoice-tracking');
     $router->get('recent-order', [InvoiceDownloadController::class, 'recentOrder'])->middleware('throttle:invoice-tracking');
 
+    $router->get('guest-checkout-config', [GuestPhoneController::class, 'checkoutConfig'])
+        ->name('guest-checkout-config');
+
     $router->post('gust-phone-verify-request', [GuestPhoneController::class, 'phoneVerifyRequest'])
         ->name('profile.gust-phone-verify-request')
         ->middleware('throttle:otp-send');

@@ -84,4 +84,11 @@ return [
         'audiences' => array_filter(explode(',', (string) env('APPLE_EXTRA_AUDIENCES', ''))),
     ],
 
+    // Whether guests must verify their phone with an SMS OTP before checking
+    // out. Turn off (GUEST_CHECKOUT_OTP=false) while SMS delivery is broken;
+    // the website reads it from GET /api/v1/customer/guest-checkout-config.
+    'guest_checkout' => [
+        'otp_required' => (bool) env('GUEST_CHECKOUT_OTP', true),
+    ],
+
 ];
