@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 class RateLimitingTest extends TestCase
@@ -38,5 +39,66 @@ class RateLimitingTest extends TestCase
         ]);
 
         $response->assertStatus(429);
+    }
+
+    private const string INTERNAL_TOKEN = 'test-internal-token';
+
+    /** Headers the Next.js server sends when proxying a visitor's request. */
+    private function proxied(string $clientIp, ?string $token = self::INTERNAL_TOKEN): array
+    {
+        return array_filter([
+            'X-Internal-Token' => $token,
+            'X-Client-IP' => $clientIp,
+        ]);
+    }
+
+    private function sendOtp(string $phone, array $headers): TestResponse
+    {
+        return $this->postJson('/api/v1/customer/gust-phone-verify-request', ['phone_number' => $phone], $headers);
+    }
+
+    public function test_otp_send_limit_is_per_visitor_when_proxied_by_the_website(): void
+    {
+        config(['services.internal_api.token' => self::INTERNAL_TOKEN]);
+
+        // Every checkout reaches the API from the website server's IP; each
+        // visitor still gets their own allowance.
+        for ($i = 0; $i < 5; $i++) {
+            $status = $this->sendOtp('0171100000'.$i, $this->proxied('203.0.113.'.($i + 1)))->status();
+            $this->assertNotSame(429, $status);
+        }
+    }
+
+    public function test_otp_send_still_limits_one_visitor_behind_the_website(): void
+    {
+        config(['services.internal_api.token' => self::INTERNAL_TOKEN]);
+
+        for ($i = 0; $i < 3; $i++) {
+            $this->sendOtp('0171100000'.$i, $this->proxied('203.0.113.7'));
+        }
+
+        $this->sendOtp('01711000009', $this->proxied('203.0.113.7'))->assertStatus(429);
+    }
+
+    public function test_forwarded_client_ip_is_ignored_without_a_valid_internal_token(): void
+    {
+        config(['services.internal_api.token' => self::INTERNAL_TOKEN]);
+
+        for ($i = 0; $i < 3; $i++) {
+            $this->sendOtp('0171100000'.$i, $this->proxied('203.0.113.'.($i + 1), 'wrong-token'));
+        }
+
+        $this->sendOtp('01711000009', $this->proxied('203.0.113.99', 'wrong-token'))->assertStatus(429);
+    }
+
+    public function test_invalid_forwarded_client_ip_falls_back_to_the_connection_ip(): void
+    {
+        config(['services.internal_api.token' => self::INTERNAL_TOKEN]);
+
+        for ($i = 0; $i < 3; $i++) {
+            $this->sendOtp('0171100000'.$i, $this->proxied('not-an-ip-'.$i));
+        }
+
+        $this->sendOtp('01711000009', $this->proxied('not-an-ip-9'))->assertStatus(429);
     }
 }

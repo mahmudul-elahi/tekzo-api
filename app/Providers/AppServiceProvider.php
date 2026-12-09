@@ -32,14 +32,14 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('auth', function (Request $request) {
             $login = (string) $request->input('login', $request->input('email', ''));
 
-            return Limit::perMinute(5)->by($request->ip().'|'.$login);
+            return Limit::perMinute(5)->by(InternalApiToken::clientIp($request).'|'.$login);
         });
 
         RateLimiter::for('otp-send', function (Request $request) {
             $target = (string) ($request->input('email') ?? $request->input('phone_number') ?? $request->input('phone') ?? '');
 
             return [
-                Limit::perMinutes(10, 3)->by($request->ip()),
+                Limit::perMinutes(10, 3)->by(InternalApiToken::clientIp($request)),
                 Limit::perMinutes(10, 3)->by($target),
             ];
         });
@@ -47,11 +47,11 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('otp-verify', function (Request $request) {
             $target = (string) ($request->input('email') ?? $request->input('phone_number') ?? $request->input('phone') ?? '');
 
-            return Limit::perMinutes(10, 5)->by($request->ip().'|'.$target);
+            return Limit::perMinutes(10, 5)->by(InternalApiToken::clientIp($request).'|'.$target);
         });
 
-        RateLimiter::for('public-write', fn (Request $request) => Limit::perMinute(10)->by($request->ip()));
+        RateLimiter::for('public-write', fn (Request $request) => Limit::perMinute(10)->by(InternalApiToken::clientIp($request)));
 
-        RateLimiter::for('invoice-tracking', fn (Request $request) => Limit::perMinute(10)->by($request->ip()));
+        RateLimiter::for('invoice-tracking', fn (Request $request) => Limit::perMinute(10)->by(InternalApiToken::clientIp($request)));
     }
 }
