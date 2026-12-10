@@ -38,23 +38,23 @@ class GuestOrderTest extends TestCase
         $this->area = $this->createDeliveryArea(70);
     }
 
-    public function test_cod_order_charges_care_on_the_discounted_price_and_returns_an_access_token(): void
+    public function test_cod_order_charges_care_on_the_regular_price_and_returns_an_access_token(): void
     {
         Queue::fake([OrderConfirmJob::class]);
         $careId = $this->createProductCare(5);
 
         $response = $this->postJson(self::URL, $this->orderPayload(['carts' => [$this->line(quantity: 2, careId: $careId)]]));
 
-        // 2 x 10,000 = 20,000, less 10% = 18,000; care 5% of 18,000 = 900; plus 70 shipping.
+        // 2 x 10,000 = 20,000, less 10% = 18,000; care 5% of 20,000 = 1,000; plus 70 shipping.
         $order = Order::sole();
         $response->assertOk()
             ->assertJsonPath('data.invoice_number', $order->invoice_number)
             ->assertJsonPath('data.access_token', $order->access_token);
         $this->assertSame(40, strlen($order->access_token));
-        $this->assertEquals(18900, $order->sub_total);
+        $this->assertEquals(19000, $order->sub_total);
         $this->assertEquals(0, $order->discount_total);
         $this->assertEquals(70, $order->shipping_charge);
-        $this->assertEquals(18970, $order->grand_total);
+        $this->assertEquals(19070, $order->grand_total);
         $this->assertSame((string) OnlinePaymentStatusEnum::Pending->value, $order->payment_status);
         Queue::assertPushed(OrderConfirmJob::class, fn (OrderConfirmJob $job) => true);
     }

@@ -25,13 +25,13 @@ class OrderListTest extends TestCase
         $this->assertSame(58500.0, $line->netPrice());
     }
 
-    public function test_care_is_charged_on_the_discounted_line_price(): void
+    public function test_care_is_charged_on_the_regular_line_price_before_discount(): void
     {
         $line = new OrderList(['product_price' => 10000, 'quantity' => 2, 'discount_type' => 'percent', 'discount_amount' => 10]);
         $care = new Care;
         $care->value = 5;
         $line->setRelation('productCare', (new ProductCare)->setRelation('care', $care));
 
-        $this->assertSame(900.0, $line->careCharge());
+        $this->assertSame(1000.0, $line->careCharge());
     }
 }

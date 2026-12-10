@@ -211,22 +211,20 @@ class CartService
         $cart->load(['cartItems.productCare.care', 'cartItems.preOwnedCare.care']);
 
         $subtotal = $cart->cartItems->sum(function ($item) {
-            $price = $item->unit_price * $item->quantity;
+            $grossPrice = $item->unit_price * $item->quantity;
+            $price = $grossPrice;
 
             if ($item->discount_type === 'percent') {
-                $price -= (($price * $item->discount_amount) / 100);
+                $price -= (($grossPrice * $item->discount_amount) / 100);
             } elseif ($item->discount_type === 'fixed') {
                 $price -= ($item->discount_amount * $item->quantity);
             }
 
-            // care charge applied on price after discount
             $care = $item->pre_owned_id ? $item->preOwnedCare : $item->productCare;
             $carePercent = $care?->care?->value ?? 0;
-            if ($carePercent > 0) {
-                $price += ($price * $carePercent) / 100;
-            }
+            $careCharge = $carePercent > 0 ? ($grossPrice * $carePercent) / 100 : 0;
 
-            return max($price, 0);
+            return max($price, 0) + $careCharge;
         });
 
         $totalBookingAmount = $cart->cartItems->sum(

@@ -19,7 +19,7 @@ class GuestCouponQuoteTest extends TestCase
         $this->buildGuestCheckoutSchema();
     }
 
-    public function test_quote_prices_care_on_the_discounted_line_like_the_order(): void
+    public function test_quote_prices_care_on_the_regular_price_like_the_order(): void
     {
         $variant = $this->createPricedVariant(10000, discountPercent: 10);
         $careId = $this->createProductCare(5);
@@ -30,11 +30,11 @@ class GuestCouponQuoteTest extends TestCase
             'carts' => [['product_id' => $variant['product_id'], 'product_variant_id' => $variant['variant_id'], 'quantity' => 2, 'care_id' => $careId]],
         ]);
 
-        // 2 x 10,000 less 10% = 18,000, plus 5% care = 18,900; the coupon takes 10% of the 18,000 of goods.
+        // 2 x 10,000 less 10% = 18,000, plus 5% care on 20,000 = 19,000; the coupon takes 10% of the 18,000 of goods.
         $response->assertOk()
-            ->assertJsonPath('data.sub_total', 18900)
+            ->assertJsonPath('data.sub_total', 19000)
             ->assertJsonPath('data.discount_amount', 1800)
-            ->assertJsonPath('data.grand_total', 17100);
+            ->assertJsonPath('data.grand_total', 17200);
     }
 
     public function test_returns_400_when_the_given_email_already_used_the_coupon(): void

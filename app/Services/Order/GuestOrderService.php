@@ -168,7 +168,7 @@ class GuestOrderService
     /**
      * Build order line rows and the totals, priced the way the signed-in cart is
      * (CartService::recalculate): each line is unit price x quantity less its own discount,
-     * and Tekzo Care is charged on that discounted amount. The sub total is the sum of those
+     * plus Tekzo Care charged on the regular price before that discount. The sub total is the sum of those
      * lines, so it already reflects item discounts. Booking amounts are only added when requested.
      *
      * @param  array<int, array<string, mixed>>  $carts
@@ -266,23 +266,23 @@ class GuestOrderService
 
     /**
      * One line's total, as CartService::recalculate prices it: unit price x quantity, less a
-     * percent discount or a fixed per-unit discount, plus care on the discounted amount.
+     * percent discount or a fixed per-unit discount, plus care on the regular price, as the
+     * product page shows it.
      */
     private function lineTotal(float $unitPrice, int $quantity, mixed $discountType, mixed $discountAmount, float $carePercent): float
     {
-        $price = $unitPrice * $quantity;
+        $grossPrice = $unitPrice * $quantity;
+        $price = $grossPrice;
 
         if ($discountType === 'percent') {
-            $price -= ($price * (float) $discountAmount) / 100;
+            $price -= ($grossPrice * (float) $discountAmount) / 100;
         } elseif ($discountType === 'fixed') {
             $price -= (float) $discountAmount * $quantity;
         }
 
-        if ($carePercent > 0) {
-            $price += ($price * $carePercent) / 100;
-        }
+        $careCharge = $carePercent > 0 ? ($grossPrice * $carePercent) / 100 : 0.0;
 
-        return max($price, 0);
+        return max($price, 0) + $careCharge;
     }
 
     /**

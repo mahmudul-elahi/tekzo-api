@@ -92,13 +92,13 @@ class OrderList extends Model
     }
 
     /**
-     * The Tekzo Care charge, a percent of the discounted line price (product or pre-owned care).
+     * The Tekzo Care charge, a percent of the regular line price before its discount (product or pre-owned care).
      */
     public function careCharge(): float
     {
         $care = $this->pre_owned_id ? $this->preOwnedCare : $this->productCare;
 
-        return round($this->netPrice() * (float) ($care?->care?->value ?? 0) / 100, 2);
+        return round((float) $this->product_price * (int) $this->quantity * (float) ($care?->care?->value ?? 0) / 100, 2);
     }
 
     public function preOwnedCare()
