@@ -1,6 +1,6 @@
 # Contact form: how it reaches the POS
 
-The website's contact form sends each message to `tekzo-api`. The API saves it, and staff read it in the POS under **Contact Messages**. The website does not need any change; it already calls this endpoint from `src/Components/Contact/actions.ts`. This guide is the reference for that endpoint, for when the form is restyled, moved or rebuilt.
+The website's contact form sends each message to `tekzo-api`. The API saves it, and staff read it in the POS under **Contact Messages**. The website calls this endpoint from `src/Components/Contact/actions.ts`. This guide is the reference for that endpoint, for when the form is restyled, moved or rebuilt.
 
 ## How a message travels
 
@@ -26,20 +26,20 @@ No customer login is needed. Send it from the Next.js server (the server action)
 | Field | Required | Rules |
 | --- | --- | --- |
 | `name` | yes | Up to 100 characters. |
-| `email` | yes | Up to 100 characters. Disposable email addresses (mailinator and the like) are refused. |
-| `subject` | yes | Up to 190 characters. |
+| `phone` | yes | A Bangladeshi mobile number. `01711223344`, `8801711223344` and `+8801711223344` are all accepted, and it is saved as `+8801711223344`. |
+| `email` | no | A valid email address, up to 100 characters. Disposable addresses (mailinator and the like) are refused. Send it empty or leave it out when the visitor skips it. |
+| `subject` | no | Up to 190 characters. |
 | `message` | yes | Text, up to 10,000 characters. |
 
 ```json
 {
   "name": "Rahim Uddin",
+  "phone": "01711223344",
   "email": "rahim@example.com",
   "subject": "Warranty for my iPhone 15",
   "message": "I bought it last month. How do I claim the warranty?"
 }
 ```
-
-The API does not check that `email` looks like an email address. Check its format in the form (`<input type="email">` is enough), or staff will get messages they cannot reply to.
 
 ---
 
@@ -61,9 +61,9 @@ Laravel's standard shape: `errors` has one list of messages per field.
 
 ```json
 {
-  "message": "The email field is required. (and 1 more error)",
+  "message": "Enter a valid Bangladeshi mobile number (01XXXXXXXXX). (and 1 more error)",
   "errors": {
-    "email": ["The email field is required."],
+    "phone": ["Enter a valid Bangladeshi mobile number (01XXXXXXXXX)."],
     "message": ["The message field is required."]
   }
 }
@@ -71,7 +71,9 @@ Laravel's standard shape: `errors` has one list of messages per field.
 
 | Case | Message on the field |
 | --- | --- |
-| Field empty | `The name field is required.` (likewise for each field) |
+| Required field empty | `The name field is required.` (likewise for `phone` and `message`) |
+| Phone not a Bangladeshi mobile | `Enter a valid Bangladeshi mobile number (01XXXXXXXXX).` |
+| Email not an address | `The email field must be a valid email address.` |
 | Too long | `The subject field must not be greater than 190 characters.` |
 | Disposable email | `Disposable email addresses are not allowed.` |
 
@@ -89,9 +91,9 @@ Suggested text: "You've sent several messages in a row. Please wait a minute and
 
 ## 5. Checklist for a rebuilt form
 
-- [ ] Four fields, with these exact names: `name`, `email`, `subject`, `message`.
+- [ ] Five fields, with these exact names: `name`, `phone`, `email`, `subject`, `message`. Only `name`, `phone` and `message` are required.
 - [ ] Posted from the server (server action or route handler), not from the browser.
-- [ ] Email format checked in the form.
+- [ ] Phone input uses `type="tel"`; email input uses `type="email"` without `required`.
 - [ ] Field errors from a `422` shown under each field, and the input kept.
 - [ ] A friendly message for `429`.
 - [ ] Submit button disabled while sending; the form cleared after a `200`.

@@ -11,7 +11,7 @@ class ContactService
     public function __construct(private readonly ContactMessageRepository $messages) {}
 
     /**
-     * @param  array{name: string, email: string, subject: string, message: string}  $message
+     * @param  array{name: string, phone: string, email?: string|null, subject?: string|null, message: string}  $message
      */
     public function store(array $message): void
     {

@@ -10,6 +10,6 @@ use Illuminate\Database\Eloquent\Model;
 
 #[Table('contact_us')]
 #[Fillable([
-    'name', 'email', 'subject', 'message',
+    'name', 'phone', 'email', 'subject', 'message',
 ])]
 class Contactus extends Model {}
