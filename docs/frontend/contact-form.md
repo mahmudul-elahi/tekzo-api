@@ -4,7 +4,7 @@ The website's contact form sends each message to `tekzo-api`. The API saves it, 
 
 The API rules have changed, and **the API change is already live**. The current website form doesn't send a phone number, so every message from it is refused until the website change below ships.
 
-Part A lists what to change on the website. Part B is the full reference for the endpoint.
+Part A lists what to change on the website. Part B is the full reference for the endpoint. Part C covers the same change on **salamatinnovation.com**, whose form posts to `salamat-api` with the same rules.
 
 ## What changed
 
@@ -190,3 +190,33 @@ Show each message under its field. Keep what the visitor typed, so they can fix 
 Each visitor IP can send **10 messages a minute**. The eleventh within that minute gets `429 Too Many Requests`, and the `Retry-After` header gives the seconds to wait.
 
 Suggested text: "You've sent several messages in a row. Please wait a minute and try again."
+
+---
+
+# Part C: salamatinnovation.com (`salamat-website`)
+
+The salamatinnovation.com contact form posts to `POST /api/v1/contacts` on **`salamat-api`**. Its messages land in the same `contact_us` table and the same POS inbox.
+
+Since 17 Dec 2026, `salamat-api` has **the same rules as Part B**: same fields, same `422` messages, and the same `429` after 10 messages a minute. The change is live. Almost all spam came in through this form, so the phone requirement shuts it out. Until the website change below ships, the form refuses every message, because it doesn't send a phone number.
+
+The files are JavaScript, not TypeScript. Otherwise the change is the same as Part A.
+
+## C1. `src/Components/Contact/actions.js`
+
+Add `phone` to `payload`, exactly as in A2.
+
+Optionally, show the `429` text from B5 when `error.status === 429`. Without it, the visitor sees the API's own "Too Many Attempts." message.
+
+## C2. `src/Components/Contact/ContactForm.jsx`
+
+1. Add `phone: ""` to the `useState` initial value and to the `setFields(...)` reset in the `useEffect`.
+2. Add the phone input from A3c next to **Your Name**. Reuse the exact `className` of the name input.
+3. **Email:** remove `required` and show "(optional)" instead of the red `*`, as in A3d.
+4. **Subject:** remove `required` and show "(optional)" instead of the red `*`.
+5. Add the error line under **phone**, **subject** and **message**. Today only `name` and `email` show their errors.
+
+There is no `content.ts` type to update on this site.
+
+## C3. Check before release
+
+Run the A4 checklist on salamatinnovation.com/contact-us.
