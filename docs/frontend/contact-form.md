@@ -1,17 +1,127 @@
-# Contact form: how it reaches the POS
+# Contact form: phone number required, email optional
 
-The website's contact form sends each message to `tekzo-api`. The API saves it, and staff read it in the POS under **Contact Messages**. The website calls this endpoint from `src/Components/Contact/actions.ts`. This guide is the reference for that endpoint, for when the form is restyled, moved or rebuilt.
+The website's contact form sends each message to `tekzo-api`. The API saves it, and staff read it in the POS under **Contact Messages**.
+
+The API rules have changed, and **the API change is already live**. The current website form doesn't send a phone number, so every message from it is refused until the website change below ships.
+
+Part A lists what to change on the website. Part B is the full reference for the endpoint.
+
+## What changed
+
+| Field | Before | Now |
+| --- | --- | --- |
+| `name` | required | required (no change) |
+| `phone` | did not exist | **required**: a Bangladeshi mobile number |
+| `email` | required | **optional**; when given, it must be a valid address |
+| `subject` | required | **optional** |
+| `message` | required | required (no change) |
 
 ## How a message travels
 
 1. The visitor fills in the form on the website.
-2. The website's server action posts it to `POST /api/v1/contacts` on `tekzo-api`.
+2. The website's server action (`src/Components/Contact/actions.ts`) posts it to `POST /api/v1/contacts` on `tekzo-api`.
 3. `tekzo-api` checks the fields and saves the message in the shared database (table `contact_us`). Every new message has the status **New**.
-4. In the POS, staff open **Contact Messages** in the sidebar. They can search, filter by New or Read, open a message, mark it read or unread, reply by email, and delete it. Opening a message marks it read.
+4. In the POS, staff open **Contact Messages** in the sidebar. They can see the phone number, search by it, filter by New or Read, open a message, mark it read or unread, reply by email, and delete it. Opening a message marks it read.
 
 ---
 
-## 1. Endpoint
+# Part A: Website changes
+
+## A1. `src/types/props/content.ts`
+
+Add `phone` to `ContactFields`:
+
+```ts
+export type ContactFields = {
+  name: string;
+  phone: string;
+  email: string;
+  subject: string;
+  message: string;
+};
+```
+
+## A2. `src/Components/Contact/actions.ts`
+
+Send `phone` with the rest:
+
+```ts
+const payload = {
+    name: formData.get("name"),
+    phone: formData.get("phone"),
+    email: formData.get("email"),
+    subject: formData.get("subject"),
+    message: formData.get("message"),
+};
+```
+
+## A3. `src/Components/Contact/ContactForm.tsx`
+
+**a. State:** add `phone: ""` to the initial `useState<ContactFields>` and to the reset inside the `useEffect`:
+
+```ts
+setFields({ name: "", phone: "", email: "", subject: "", message: "" });
+```
+
+**b. Layout:** suggested order:
+
+```
+[ Your Name *        ] [ Phone Number *     ]
+[ Email (optional)   ] [ Subject (optional) ]
+[ Your Message *                            ]
+```
+
+**c. Phone input:** put it next to Your Name, in the same grid row, with the same classes as the other inputs:
+
+```tsx
+<div className="flex flex-col gap-1.5">
+  <label className="text-xs font-bold uppercase tracking-wider text-gray-700">
+    Phone Number <span className="text-primary">*</span>
+  </label>
+  <input
+    type="tel"
+    name="phone"
+    required
+    inputMode="tel"
+    autoComplete="tel"
+    value={fields.phone}
+    onChange={handleChange}
+    placeholder="e.g. 01711223344"
+    className="...same classes as the name input..."
+  />
+  {nodeOf(rec(state.errors)?.phone && (
+    <p className="text-xs font-semibold text-red-500 mt-0.5">
+      {nodeOf(itemAt(rec(state.errors)?.phone, 0))}
+    </p>
+  ))}
+</div>
+```
+
+**d. Email:** remove `required` from the input, and replace the red `*` with an "optional" hint:
+
+```tsx
+Email Address <span className="text-gray-400 normal-case font-medium tracking-normal">(optional)</span>
+```
+
+Keep `type="email"`, so the browser still checks the format when something is typed.
+
+**e. Subject:** same as email. Remove `required` and show "(optional)" instead of `*`.
+
+**f. Error lines:** only `name` and `email` show their errors today. Add the same error line under **phone**, **subject** and **message**, so a `422` on any field is visible.
+
+## A4. Check before release
+
+- [ ] Sending only name, phone and message (no email, no subject) succeeds.
+- [ ] A phone like `12345` shows "Enter a valid Bangladeshi mobile number (01XXXXXXXXX)." under the phone field, and the typed text stays.
+- [ ] An email like `abc` is stopped by the browser, or shows the API's error under the email field.
+- [ ] The submit button is disabled while sending, and the form clears after a `200`.
+- [ ] The test message appears in the POS under **Contact Messages**, as **New** and with its phone number.
+
+---
+
+# Part B: API reference
+
+## B1. Endpoint
 
 ```
 POST /api/v1/contacts
@@ -19,16 +129,16 @@ Content-Type: application/json
 Accept: application/json
 ```
 
-No customer login is needed. Send it from the Next.js server (the server action), not from the browser, so that the API sees the visitor's IP through the internal token. The rate limit (section 4) is counted per visitor IP.
+No customer login is needed. Send the request from the Next.js server (the server action), not from the browser. That way the API sees the visitor's IP through the internal token. The rate limit (B5) is counted per visitor IP.
 
-### Body
+## B2. Body
 
 | Field | Required | Rules |
 | --- | --- | --- |
 | `name` | yes | Up to 100 characters. |
 | `phone` | yes | A Bangladeshi mobile number. `01711223344`, `8801711223344` and `+8801711223344` are all accepted, and it is saved as `+8801711223344`. |
 | `email` | no | A valid email address, up to 100 characters. Disposable addresses (mailinator and the like) are refused. Send it empty or leave it out when the visitor skips it. |
-| `subject` | no | Up to 190 characters. |
+| `subject` | no | Up to 190 characters. Send it empty or leave it out when skipped. |
 | `message` | yes | Text, up to 10,000 characters. |
 
 ```json
@@ -41,9 +151,7 @@ No customer login is needed. Send it from the Next.js server (the server action)
 }
 ```
 
----
-
-## 2. Success: `200`
+## B3. Success: `200`
 
 ```json
 {
@@ -53,11 +161,9 @@ No customer login is needed. Send it from the Next.js server (the server action)
 
 The text is in `data`, not `message`. The current action reads `data.message`, gets nothing, and falls back to its own text, "Message sent successfully!". Keep a fallback like this, or show your own thank-you text.
 
----
+## B4. Validation errors: `422`
 
-## 3. Validation errors: `422`
-
-Laravel's standard shape: `errors` has one list of messages per field.
+This is Laravel's standard shape: `errors` has one list of messages per field.
 
 ```json
 {
@@ -74,27 +180,13 @@ Laravel's standard shape: `errors` has one list of messages per field.
 | Required field empty | `The name field is required.` (likewise for `phone` and `message`) |
 | Phone not a Bangladeshi mobile | `Enter a valid Bangladeshi mobile number (01XXXXXXXXX).` |
 | Email not an address | `The email field must be a valid email address.` |
-| Too long | `The subject field must not be greater than 190 characters.` |
 | Disposable email | `Disposable email addresses are not allowed.` |
+| Too long | `The subject field must not be greater than 190 characters.` |
 
-Show each message under its field. Keep what the visitor typed so they can fix it and send again.
+Show each message under its field. Keep what the visitor typed, so they can fix it and send again.
 
----
-
-## 4. Too many messages: `429`
+## B5. Too many messages: `429`
 
 Each visitor IP can send **10 messages a minute**. The eleventh within that minute gets `429 Too Many Requests`, and the `Retry-After` header gives the seconds to wait.
 
-Suggested text: "You've sent several messages in a row. Please wait a minute and try again." Also disable the submit button while a request is in flight, so a double click doesn't send the message twice.
-
----
-
-## 5. Checklist for a rebuilt form
-
-- [ ] Five fields, with these exact names: `name`, `phone`, `email`, `subject`, `message`. Only `name`, `phone` and `message` are required.
-- [ ] Posted from the server (server action or route handler), not from the browser.
-- [ ] Phone input uses `type="tel"`; email input uses `type="email"` without `required`.
-- [ ] Field errors from a `422` shown under each field, and the input kept.
-- [ ] A friendly message for `429`.
-- [ ] Submit button disabled while sending; the form cleared after a `200`.
-- [ ] Sent one test message, and found it as **New** in the POS under Contact Messages.
+Suggested text: "You've sent several messages in a row. Please wait a minute and try again."
