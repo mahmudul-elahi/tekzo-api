@@ -14,6 +14,7 @@ use App\Models\Offer\OfferProduct;
 use App\Models\PreOwned\PreOwned;
 use App\Models\PreOwned\PreOwnedProductSeo;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -111,6 +112,22 @@ class Product extends Model
         $attributes = $this->getAttributes();
 
         return in_array(ProductStatus::Comming->value, [(int) ($attributes['a_status'] ?? 0), (int) ($attributes['status'] ?? 0)], true);
+    }
+
+    /**
+     * Coming soon products first, newest product first among them; the rest keep the order that follows.
+     *
+     * @param  Builder<Product>  $query
+     * @return Builder<Product>
+     */
+    public function scopeUpcomingFirst(Builder $query): Builder
+    {
+        $isUpcoming = 'products.a_status = ? OR products.status = ?';
+        $bindings = [ProductStatus::Comming->value, ProductStatus::Comming->value];
+
+        return $query
+            ->orderByRaw("CASE WHEN {$isUpcoming} THEN 0 ELSE 1 END", $bindings)
+            ->orderByRaw("CASE WHEN {$isUpcoming} THEN products.id END DESC", $bindings);
     }
 
     public function stockVariant()

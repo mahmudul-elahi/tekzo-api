@@ -178,12 +178,14 @@ class ProductRepository extends BaseRepository
     }
 
     /**
-     * Paginate a category listing: in-stock first, then by display price, numbering and id.
+     * Paginate a category listing: coming soon first (unless sorted by price), in-stock next,
+     * then by display price, numbering and id.
      */
     public function paginateCategoryListing(Builder $baseQuery, ?string $sortBy, int $perPage): LengthAwarePaginator
     {
         return (clone $baseQuery)
             ->addSelect($this->listingPriceSelects())
+            ->when(! $this->isPriceSort($sortBy), fn (Builder $query) => $query->upcomingFirst())
             ->orderByRaw('has_stock DESC')
             ->orderByRaw('display_price IS NULL ASC')
             ->orderBy('display_price', $sortBy === 'price_asc' ? 'asc' : 'desc')
@@ -202,7 +204,8 @@ class ProductRepository extends BaseRepository
     }
 
     /**
-     * Paginate a brand's visible products: in-stock first, then by display price, numbering and id.
+     * Paginate a brand's visible products: coming soon first (unless sorted by price), in-stock next,
+     * then by display price, numbering and id.
      *
      * @param  array{search: mixed, stock: mixed, min_price: mixed, max_price: mixed}  $filters
      */
@@ -220,6 +223,7 @@ class ProductRepository extends BaseRepository
             })
             ->with('category:id,name,slug')
             ->whereIn('products.status', [ProductStatus::Active->value, ProductStatus::Comming->value])
+            ->when(! $this->isPriceSort($sortBy), fn (Builder $query) => $query->upcomingFirst())
             ->orderByRaw('has_stock DESC')
             ->orderByRaw('display_price IS NULL ASC')
             ->orderBy('display_price', $sortBy === 'price_asc' ? 'asc' : 'desc')
@@ -291,6 +295,7 @@ class ProductRepository extends BaseRepository
 
             ->withCount(['offerProduct', 'cares'])
             ->withAvg('reviews', 'rating')
+            ->when(! $this->isPriceSort($filters['sort_by'] ?? null), fn (Builder $query) => $query->upcomingFirst())
             ->orderByRaw('has_stock DESC')
             ->tap(function ($query) use ($filters, $offerId) {
                 (new ProductFilter($filters, $offerId))->apply($query);
@@ -517,6 +522,7 @@ class ProductRepository extends BaseRepository
                     ->limit(1),
             ])
             ->whereIn('products.status', [ProductStatus::Active->value, ProductStatus::Comming->value])
+            ->when(! $isPriceSort, fn (Builder $query) => $query->upcomingFirst())
             ->orderByRaw('CASE WHEN has_stock > 0 THEN 0 ELSE 1 END ASC')
             // A price sort's own ordering has to be the next criterion right after
             // stock — numbering/id here would otherwise decide almost every row before
@@ -597,6 +603,7 @@ class ProductRepository extends BaseRepository
                     ->limit(1),
             ])
             ->whereIn('products.status', [ProductStatus::Active->value, ProductStatus::Comming->value])
+            ->when(! $isPriceSort, fn (Builder $query) => $query->upcomingFirst())
             ->orderByRaw('CASE WHEN has_stock > 0 THEN 0 ELSE 1 END ASC')
             ->when(! $isPriceSort, function ($query) {
                 $query->orderBy('numbering', 'asc')->orderByDesc('id');
@@ -759,7 +766,13 @@ class ProductRepository extends BaseRepository
             }])
             ->withCount(['giftProduct', 'cares'])
             ->withAvg('reviews', 'rating')
+            ->upcomingFirst()
             ->orderByDesc('created_at');
+    }
+
+    private function isPriceSort(mixed $sortBy): bool
+    {
+        return in_array($sortBy, ['price_asc', 'price_desc'], true);
     }
 
     /**

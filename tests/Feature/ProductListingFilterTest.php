@@ -6,6 +6,7 @@ namespace Tests\Feature;
 
 use App\Models\Product\Product;
 use App\Repositories\Coupon\CouponRepository;
+use App\Repositories\Product\ProductRepository;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -220,6 +221,26 @@ class ProductListingFilterTest extends TestCase
 
         $this->assertTrue($products[4]['is_upcoming']);
         $this->assertFalse($products[2]['is_upcoming']);
+    }
+
+    public function test_coming_soon_products_come_first_unless_sorted_by_price(): void
+    {
+        DB::table('products')->where('id', 5)->update(['a_status' => 7]);
+
+        $this->assertSame([5, 6, 4, 3, 2, 1], $this->getJson('/api/v1/new-arrival-products')->json('data.data.*.id'));
+        $this->assertSame([4, 3, 2, 1, 5, 6], $this->getJson('/api/v1/new-arrival-products?sort_by=price_asc')->json('data.data.*.id'));
+    }
+
+    public function test_brand_listing_puts_the_newest_coming_soon_products_first(): void
+    {
+        DB::table('products')->where('id', 6)->update(['status' => 7]);
+        DB::table('products')->where('id', 3)->update(['a_status' => 7]);
+
+        $filters = ['search' => null, 'stock' => null, 'min_price' => null, 'max_price' => null];
+        $listing = fn (?string $sortBy) => app(ProductRepository::class)->paginateBrandListing(2, $filters, null, $sortBy, 10)->pluck('id')->all();
+
+        $this->assertSame([6, 3, 4, 5], $listing(null), 'coming soon first, newest of them first, then the usual order');
+        $this->assertSame([4, 3, 5, 6], $listing('price_asc'));
     }
 
     public function test_products_marked_coming_soon_the_old_way_are_upcoming(): void

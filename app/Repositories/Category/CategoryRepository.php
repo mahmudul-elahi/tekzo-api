@@ -172,6 +172,7 @@ class CategoryRepository extends BaseRepository
                         ])
                         ->withCount(['giftProduct', 'cares'])
                         ->withAvg('reviews', 'rating')
+                        ->upcomingFirst()
                         ->orderByRaw('(SELECT IF(MAX(stock) > 0, 1, 0) FROM product_variants WHERE product_id = products.id AND status = "1" AND deleted_at IS NULL) DESC')
                         ->orderByRaw("$displayPriceSql DESC")
                         ->orderByDesc('products.created_at')
