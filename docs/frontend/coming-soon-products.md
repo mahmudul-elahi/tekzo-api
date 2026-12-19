@@ -52,7 +52,7 @@ Example card:
 
 **Order.** Coming soon products now come first, the newest product first among them, in the shop, category, brand, new arrivals, refurbished and offer listings, and in the home page category blocks. When the customer picks a price sort, the list follows price instead. Search keeps its relevance order. The website doesn't need to sort anything itself.
 
-The shop listing's `badge` is now "Coming Soon" for these products. It never showed before, because of a bug in the API.
+The shop listing's `product_badge` is now "Coming Soon" for these products. It never showed before, because of a bug in the API.
 
 Ordering is unchanged and already safe: the cart and checkout accept a variant only when it is in stock or pre-bookable, so a coming soon product without pre-booking can't be ordered.
 
