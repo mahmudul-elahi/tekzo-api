@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Models\Product\Product;
 use App\Repositories\Coupon\CouponRepository;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -211,6 +212,22 @@ class ProductListingFilterTest extends TestCase
     /**
      * @param  array<int, array{stock: int, price: int, discount_fixed?: int}>  $variants
      */
+    public function test_listings_mark_coming_soon_products(): void
+    {
+        DB::table('products')->where('id', 4)->update(['a_status' => 7]);
+
+        $products = collect($this->getJson('/api/v1/new-arrival-products')->assertOk()->json('data.data'))->keyBy('id');
+
+        $this->assertTrue($products[4]['is_upcoming']);
+        $this->assertFalse($products[2]['is_upcoming']);
+    }
+
+    public function test_products_marked_coming_soon_the_old_way_are_upcoming(): void
+    {
+        $this->assertTrue((new Product)->setRawAttributes(['status' => 7, 'a_status' => 1])->isUpcoming());
+        $this->assertFalse((new Product)->setRawAttributes(['status' => 1, 'a_status' => 8])->isUpcoming());
+    }
+
     private function product(int $id, string $name, int $brandId, int $categoryId, array $variants): void
     {
         DB::table('products')->insert([

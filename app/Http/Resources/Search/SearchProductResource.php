@@ -36,6 +36,7 @@ class SearchProductResource extends JsonResource
             'category' => $this->category,
             'brand' => $this->brand,
             'is_stock' => $this->stockVariant?->stock,
+            'is_upcoming' => $this->isUpcoming(),
             'is_prebook' => $this->stockVariant?->is_prebook,
             'official_warranty' => $this->has_official_warranty,
             'is_chinese' => $this->is_chinese,

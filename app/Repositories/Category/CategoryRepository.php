@@ -143,6 +143,7 @@ class CategoryRepository extends BaseRepository
                         'slug',
                         'product_image',
                         'status',
+                        'a_status',
                         'has_official_warranty',
                         'is_chinese',
                         'is_unofficial',

@@ -2,6 +2,7 @@
 
 namespace App\Models\Product;
 
+use App\Enums\ProductStatus;
 use App\Enums\StatusEnum;
 use App\Models\Brand\Brand;
 use App\Models\Care\ProductCare;
@@ -99,6 +100,17 @@ class Product extends Model
     public function attributes()
     {
         return $this->hasMany(ProductAttribute::class, 'product_id', 'id');
+    }
+
+    /**
+     * Coming soon is set from the POS as the type status (a_status); older products carry it as status.
+     * Read from the raw attributes so queries that select only some columns still work.
+     */
+    public function isUpcoming(): bool
+    {
+        $attributes = $this->getAttributes();
+
+        return in_array(ProductStatus::Comming->value, [(int) ($attributes['a_status'] ?? 0), (int) ($attributes['status'] ?? 0)], true);
     }
 
     public function stockVariant()

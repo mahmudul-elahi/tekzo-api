@@ -37,6 +37,7 @@ class SingleProductResource extends JsonResource
 
             'purchase_point' => $this->purchase_point,
             'booking_amount' => $this->booking_amount,
+            'is_upcoming' => $this->isUpcoming(),
             'total_review' => $this->reviews_count,
             'avg_rating' => round($this->reviews_avg_rating ?? 0, 1),
             'total_visit' => $this->view_count,

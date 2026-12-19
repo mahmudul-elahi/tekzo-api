@@ -50,6 +50,7 @@ class ReelsVideoProductResource extends JsonResource
                 $discountFixed
             ),
             'is_stock' => $this->stockVariant?->stock,
+            'is_upcoming' => $this->isUpcoming(),
 
             'brand' => $this->whenLoaded('brand', fn () => [
                 'id' => $this->brand?->id,

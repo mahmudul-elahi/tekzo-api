@@ -59,6 +59,7 @@ class CategoryProductResource extends JsonResource
             'is_care' => $this->cares_count > 0,
             'is_offer' => $this->offerProduct !== null,
             'is_stock' => $this->stockVariant?->stock,
+            'is_upcoming' => $this->isUpcoming(),
             'is_prebook' => $this->stockVariant?->is_prebook,
             'brand' => $this->brand ? [
                 'name' => $this->brand->name,

@@ -128,6 +128,7 @@ class SingleBrandProductResource extends JsonResource
                 'is_care' => $product->cares_count > 0,
                 'is_offer' => $product->offerProduct !== null,
                 'is_stock' => $product->stockVariant?->stock,
+                'is_upcoming' => $product->isUpcoming(),
                 'is_prebook' => $product->stockVariant?->is_prebook,
                 'gift' => $product->gift_product_count > 0,
                 'avg_rating' => floatval($product->reviews_avg_rating),

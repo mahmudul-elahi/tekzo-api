@@ -40,6 +40,7 @@ class ShopProductResourceCollection extends ResourceCollection
             'product_image' => $product->product_image,
             'headline' => $product->headline,
             'is_stock' => $product->stockVariant?->stock,
+            'is_upcoming' => $product->isUpcoming(),
             'is_prebook' => $product->stockVariant?->is_prebook,
             'regular_price' => $maxRetailPrice,
             'final_price' => PriceCalculator::finalPrice($maxRetailPrice, $discountPercent, $discountFixed),
@@ -78,8 +79,8 @@ class ShopProductResourceCollection extends ResourceCollection
     private function resolveProductBadge($product): ?string
     {
         return match (true) {
-            $product->status === ProductStatus::Comming => 'Coming Soon',
-            $product->a_status === ProductStatus::Featured => 'Featured',
+            $product->isUpcoming() => 'Coming Soon',
+            (int) $product->a_status === ProductStatus::Featured->value => 'Featured',
             $product->created_at >= now()->subDays(30) => 'New Arrival',
             default => null,
         };

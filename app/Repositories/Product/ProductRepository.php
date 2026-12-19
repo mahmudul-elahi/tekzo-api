@@ -251,7 +251,7 @@ class ProductRepository extends BaseRepository
     public function firstActiveForFlashSaleBlock(): Collection
     {
         return $this->query()
-            ->select('id', 'product_name', 'slug', 'headline', 'product_image', 'category_id', 'is_refurbished')
+            ->select('id', 'product_name', 'slug', 'headline', 'product_image', 'category_id', 'is_refurbished', 'status', 'a_status')
             ->where('status', ProductStatus::Active->value)
 
             ->with(['category:id,name,slug', 'stockVariant.price', 'offerProduct'])
@@ -308,7 +308,7 @@ class ProductRepository extends BaseRepository
     public function featured(): Collection
     {
         return $this->query()
-            ->select('id', 'slug', 'product_name', 'headline', 'product_image', 'category_id', 'has_official_warranty', 'is_chinese', 'is_unofficial', 'is_refurbished', 'purchase_point', 'booking_amount')
+            ->select('id', 'slug', 'product_name', 'headline', 'product_image', 'category_id', 'has_official_warranty', 'is_chinese', 'is_unofficial', 'is_refurbished', 'purchase_point', 'booking_amount', 'status', 'a_status')
             ->where('status', ProductStatus::Active->value)
             ->where('a_status', ProductStatus::Featured->value)
             ->whereHas('brand', function ($query) {
@@ -333,7 +333,7 @@ class ProductRepository extends BaseRepository
      */
     public function latestArrivals(): Collection
     {
-        return $this->newArrivalsQuery(['id', 'slug', 'product_name', 'headline', 'product_image', 'category_id', 'has_official_warranty', 'is_chinese', 'is_unofficial', 'is_refurbished', 'purchase_point', 'booking_amount'])
+        return $this->newArrivalsQuery(['id', 'slug', 'product_name', 'headline', 'product_image', 'category_id', 'has_official_warranty', 'is_chinese', 'is_unofficial', 'is_refurbished', 'purchase_point', 'booking_amount', 'status', 'a_status'])
             ->limit(4)
             ->get();
     }
@@ -578,7 +578,7 @@ class ProductRepository extends BaseRepository
         $isPriceSort = in_array($filters['sort_by'], ['price_asc', 'price_desc']);
 
         $query = $this->query()
-            ->select('id', 'slug', 'product_name', 'headline', 'product_image', 'category_id', 'brand_id', 'has_official_warranty', 'is_chinese', 'is_unofficial', 'is_refurbished', 'purchase_point', 'booking_amount')
+            ->select('id', 'slug', 'product_name', 'headline', 'product_image', 'category_id', 'brand_id', 'has_official_warranty', 'is_chinese', 'is_unofficial', 'is_refurbished', 'purchase_point', 'booking_amount', 'status', 'a_status')
             ->where('status', ProductStatus::Active->value)
             ->where('is_refurbished', true)
             ->whereHas('brand', function ($query) {

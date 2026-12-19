@@ -43,6 +43,7 @@ class OfferProductResource extends JsonResource
             'discount_amount' => PriceCalculator::discountAmount($maxRetailPrice, $discountPercent, $discountFixed),
             'discount_label' => PriceCalculator::discountLabel($discountPercent, $discountFixed),
             'is_stock' => $this->stockVariant?->stock,
+            'is_upcoming' => $this->isUpcoming(),
             'is_prebook' => $this->stockVariant?->is_prebook,
             'purchase_point' => $this->purchase_point,
             'booking_amount' => $this->booking_amount,

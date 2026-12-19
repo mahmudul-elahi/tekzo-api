@@ -58,6 +58,7 @@ class ProductResource extends JsonResource
                 $discountFixed
             ),
             'is_stock' => $this->stockVariant?->stock,
+            'is_upcoming' => $this->isUpcoming(),
             'is_prebook' => $this->stockVariant?->is_prebook,
             'category' => $this->whenLoaded('category', fn () => [
                 'id' => $this->category?->id,
