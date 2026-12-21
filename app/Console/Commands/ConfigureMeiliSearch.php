@@ -54,7 +54,8 @@ class ConfigureMeiliSearch extends Command
                 'oneTypo' => 4,
                 'twoTypos' => 8,
             ],
-            'disableOnNumbers' => true,
+            // On Meilisearch 1.41, true also stops typos in ordinary words ("remdi a7")
+            'disableOnNumbers' => false,
             'disableOnWords' => ProductSearchVocabulary::knownWords(Brand::query()->pluck('name')),
             // "iphone17promax" must not match the iPhone 16 or 18
             'disableOnAttributes' => ['joined_models'],

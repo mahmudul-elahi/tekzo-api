@@ -59,8 +59,9 @@ final class ProductSearchText
 
         // Meilisearch takes the last word as unfinished and never ignores it as a stop word;
         // a trailing space marks it as finished. Quotes turn typo tolerance off, so "xiaomis200" does not find every Xiaomi
+        // and "20000mah" does not find 10000mAh
         return array_values(array_unique([
-            preg_replace('/(?<!\S)[a-z]{4,}\d[a-z0-9]*(?!\S)/i', '"$0"', $clean) ?? $clean,
+            preg_replace('/(?<!\S)(?:[a-z]{4,}\d|\d{4,})[a-z0-9]*(?!\S)/i', '"$0"', $clean) ?? $clean,
             $normalized,
             $normalized.' ',
             $clean,

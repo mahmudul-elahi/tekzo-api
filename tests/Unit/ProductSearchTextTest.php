@@ -44,6 +44,7 @@ class ProductSearchTextTest extends TestCase
     public function test_a_glued_model_name_is_read_exactly_first_then_more_loosely(): void
     {
         $this->assertSame(['"galaxytabs6lite"', 'galaxytabs 6lite', 'galaxytabs 6lite ', 'galaxytabs6lite'], ProductSearchText::readings('galaxytabs6lite'));
+        $this->assertSame('power bank "20000mah"', ProductSearchText::readings('power bank 20000 mah')[0]);
         $this->assertSame(['ora imo', 'ora imo ', 'oraimo'], ProductSearchText::readings('ora imo'));
     }
 
