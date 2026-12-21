@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Brand\Brand;
+use App\Models\Product\Product;
 use App\Support\ProductSearchVocabulary;
 use Illuminate\Console\Command;
 use Meilisearch\Client;
@@ -20,7 +21,7 @@ class ConfigureMeiliSearch extends Command
             config('scout.meilisearch.key'),
         );
 
-        $index = $client->index('products');
+        $index = $client->index((new Product)->searchableAs());
 
         // Earlier ones rank higher: "laptop" lists the laptops before the laptop bags
         $index->updateSearchableAttributes([
