@@ -13,6 +13,8 @@ use App\Models\Gift\GiftProduct;
 use App\Models\Offer\OfferProduct;
 use App\Models\PreOwned\PreOwned;
 use App\Models\PreOwned\PreOwnedProductSeo;
+use App\Support\ProductSearchText;
+use App\Support\ProductSearchVocabulary;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -57,17 +59,31 @@ class Product extends Model
 
     public function toSearchableArray(): array
     {
+        $name = $this->product_name;
+        $category = optional($this->category)->name;
+        $brand = optional($this->brand)->name;
+
+        // Finds "airfryer" and "iphone17promax"; the category also names what the product is
+        [$joinedModels, $joinedWords] = collect(ProductSearchText::joinedWords($name))
+            ->concat(ProductSearchText::joinedWords("{$brand} {$name}"))
+            ->concat(ProductSearchText::joinedWords($category))
+            ->unique()
+            ->partition(fn (string $word): bool => preg_match('/\d/', $word) === 1);
+
         return [
             'id' => $this->id,
-            'name' => $this->product_name,
+            'name' => $name,
             'slug' => $this->slug,
             'headline' => $this->headline,
             'product_image' => $this->product_image,
             'short_description' => $this->short_description,
-            'category' => optional($this->category)->name,
-            'brand' => optional($this->brand)->name,
+            'category' => $category,
+            'brand' => $brand,
             'status' => $this->status,
-            'name_words' => implode(' ', $this->tokenize($this->product_name ?? '')),
+            'name_words' => implode(' ', $this->tokenize($name ?? '')),
+            'keywords' => ProductSearchVocabulary::keywords($category, $brand),
+            'joined_words' => $joinedWords->implode(' '),
+            'joined_models' => $joinedModels->implode(' '),
         ];
     }
 

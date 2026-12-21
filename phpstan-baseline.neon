@@ -1,12 +1,6 @@
 parameters:
 	ignoreErrors:
 		-
-			message: '#^Parameter \#1 \$typoTolerance of method Meilisearch\\Endpoints\\Indexes\:\:updateTypoTolerance\(\) expects array\{enabled\: bool, minWordSizeForTypos\: array\{oneTypo\: int, twoTypos\: int\}, disableOnWords\: list\<non\-empty\-string\>, disableOnAttributes\: list\<non\-empty\-string\>, disableOnNumbers\: bool\}, array\{enabled\: true, minWordSizeForTypos\: array\{oneTypo\: 4, twoTypos\: 8\}, disableOnNumbers\: true\} given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Console/Commands/ConfigureMeiliSearch.php
-
-		-
 			message: '#^Access to an undefined property App\\Models\\News\\News\:\:\$created_at\.$#'
 			identifier: property.notFound
 			count: 1

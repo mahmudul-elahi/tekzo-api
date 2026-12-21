@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Product\Product;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 
@@ -10,3 +11,6 @@ Artisan::command('inspire', function () {
 Schedule::command('disposable:update')->daily();
 Schedule::command('app:clear-stale-chunk-uploads')->hourly();
 Schedule::command('sanctum:prune-expired --hours=24')->daily();
+
+// Products saved outside this app reach the search index without the words ProductSearchVocabulary adds
+Schedule::command('scout:import', [Product::class])->everyThirtyMinutes()->withoutOverlapping();

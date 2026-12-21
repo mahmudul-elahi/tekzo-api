@@ -2,6 +2,8 @@
 
 namespace App\Console\Commands;
 
+use App\Models\Brand\Brand;
+use App\Support\ProductSearchVocabulary;
 use Illuminate\Console\Command;
 use Meilisearch\Client;
 
@@ -20,9 +22,13 @@ class ConfigureMeiliSearch extends Command
 
         $index = $client->index('products');
 
+        // Earlier ones rank higher: "laptop" lists the laptops before the laptop bags
         $index->updateSearchableAttributes([
+            'keywords',
             'name',
             'name_words',
+            'joined_words',
+            'joined_models',
             'headline',
             'short_description',
             'category',
@@ -48,47 +54,36 @@ class ConfigureMeiliSearch extends Command
                 'twoTypos' => 8,
             ],
             'disableOnNumbers' => true,
+            'disableOnWords' => ProductSearchVocabulary::knownWords(Brand::query()->pluck('name')),
+            // "iphone17promax" must not match the iPhone 16 or 18
+            'disableOnAttributes' => ['joined_models'],
         ]);
 
+        // Words of product names; those for a category or brand are in ProductSearchVocabulary.
         // One way: a search for the key also finds the values
         $index->updateSynonyms([
-            'mobile' => ['phone', 'phones'],
-            'cover' => ['case'],
-            'headfone' => ['headphone'],
-            'মোবাইল' => ['phone', 'phones'],
-            'ফোন' => ['phone', 'phones'],
-            'আইফোন' => ['iphone'],
-            'আইপ্যাড' => ['ipad'],
-            'ম্যাকবুক' => ['macbook'],
-            'এয়ারপডস' => ['airpods'],
-            'অ্যাপল' => ['apple'],
-            'স্যামসাং' => ['samsung'],
-            'গ্যালাক্সি' => ['galaxy'],
-            'শাওমি' => ['xiaomi'],
-            'রেডমি' => ['redmi'],
-            'রিয়েলমি' => ['realme'],
-            'অপো' => ['oppo'],
-            'ভিভো' => ['vivo'],
-            'ওয়ানপ্লাস' => ['oneplus'],
-            'পিক্সেল' => ['pixel'],
-            'নোকিয়া' => ['nokia'],
-            'চার্জার' => ['charger'],
-            'কভার' => ['case'],
-            'হেডফোন' => ['headphone'],
-            'ইয়ারবাডস' => ['earbuds'],
-            'ঘড়ি' => ['watch'],
-            'ওয়াচ' => ['watch'],
-            'ল্যাপটপ' => ['laptop'],
-            'ট্যাব' => ['tablet'],
-            'স্পিকার' => ['speaker'],
             'প্রো' => ['pro'],
             'ম্যাক্স' => ['max'],
             'আল্ট্রা' => ['ultra'],
+            'প্লাস' => ['plus'],
+            'নোট' => ['note'],
+            'মিনি' => ['mini'],
+            'এয়ার' => ['air'],
+            'লাইট' => ['lite'],
+            'ব্লুটুথ' => ['bluetooth'],
+            'রেডমি' => ['redmi'],
+            'redme' => ['redmi'],
         ]);
 
         // Never add words from product names here ("pro", "max", "ultra", "nothing"):
         // a stop word is ignored, so "pro max" would match any product
         $index->updateStopWords([
+            // =====================
+            // Shop's own country, typed as "price in bangladesh"
+            // =====================
+            'bangladesh',
+            'bd',
+
             // =====================
             // ENGLISH — Articles & Determiners
             // =====================
@@ -268,7 +263,6 @@ class ConfigureMeiliSearch extends Command
             'give',
             'gave',
             'given',
-            'go',
             'went',
             'gone',
             'come',
@@ -330,7 +324,6 @@ class ConfigureMeiliSearch extends Command
             'provide',
             'provided',
             'click',
-            'open',
             'opened',
             'view',
             'viewed',
@@ -582,7 +575,6 @@ class ConfigureMeiliSearch extends Command
             // =====================
             // ENGLISH — Numbers & Ordinals
             // =====================
-            'one',
             'two',
             'three',
             'four',
@@ -654,12 +646,10 @@ class ConfigureMeiliSearch extends Command
             'size',
             'color',
             'colour',
-            'weight',
             'piece',
             'unit',
             'set',
             'pack',
-            'box',
             'kit',
             'info',
             'detail',
@@ -744,7 +734,6 @@ class ConfigureMeiliSearch extends Command
             'tomar',
             'tomake',
             'tomader',
-            'se',
             'tar',
             'take',
             'tader',
@@ -867,7 +856,6 @@ class ConfigureMeiliSearch extends Command
             'onek',
             'boro',
             'choto',
-            'moto',
             'kম',
             'beshi',
             'kom',
@@ -1072,7 +1060,6 @@ class ConfigureMeiliSearch extends Command
             'installment',
             'emi',
             'advance',
-            'charge',
             'fee',
             'cost',
             'total',
@@ -1094,8 +1081,6 @@ class ConfigureMeiliSearch extends Command
             'recommended',
             'hot',
             'cool',
-            'smart',
-            'mini',
             'basic',
             'standard',
             'advanced',
@@ -1112,7 +1097,6 @@ class ConfigureMeiliSearch extends Command
             'wholesale',
             'bulk',
             'single',
-            'combo',
             'bundle',
             'package',
             'offer',
@@ -1120,21 +1104,18 @@ class ConfigureMeiliSearch extends Command
             'express',
             'same',
             'day',
-            'home',
             'office',
             'door',
             'step',
             'condition',
             'used',
             'refurbished',
-            'open',
             'sealed',
             'official',
             'authorized',
             'certified',
             'licensed',
             'compatible',
-            'fit',
             'fits',
             'suitable',
             'works',
@@ -1147,9 +1128,6 @@ class ConfigureMeiliSearch extends Command
             // =====================
             // ENGLISH — Tech product adjectives (generic)
             // =====================
-            'wireless',
-            'wired',
-            'portable',
             'compact',
             'lightweight',
             'heavy',
@@ -1159,14 +1137,11 @@ class ConfigureMeiliSearch extends Command
             'dustproof',
             'shockproof',
             'rechargeable',
-            'battery',
             'powered',
             'digital',
             'analog',
             'automatic',
             'manual',
-            'magnetic',
-            'electric',
             'electronic',
             'noise',
             'cancelling',

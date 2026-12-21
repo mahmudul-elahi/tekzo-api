@@ -9,6 +9,12 @@ class ProductFilter
     private const int SEARCH_MAX_LENGTH = 100;
 
     /**
+     * Shorter words ("s 2") would match across unrelated words once spaces are ignored.
+     */
+    private const int MIN_JOINED_SEARCH_LENGTH = 4;
+
+    /**
+     * @param  array<string, mixed>  $filters  "search_ids" are products the search index found for "search"
      * @param  int|null  $offerId  price products by this offer only (flash sale)
      */
     public function __construct(protected array $filters, private readonly ?int $offerId = null) {}
@@ -95,9 +101,28 @@ class ProductFilter
             return;
         }
 
-        $term = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_substr(trim($search), 0, self::SEARCH_MAX_LENGTH));
+        $term = mb_strtolower(mb_substr(trim($search), 0, self::SEARCH_MAX_LENGTH));
+        $joinedTerm = str_replace([' ', '-'], '', $term);
 
-        $query->whereRaw("LOWER(products.product_name) LIKE ? ESCAPE '!'", ['%'.mb_strtolower($term).'%']);
+        $query->where(function (Builder $query) use ($term, $joinedTerm) {
+            $query->whereRaw("LOWER(products.product_name) LIKE ? ESCAPE '!'", [$this->likePattern($term)])
+                ->when(
+                    mb_strlen($joinedTerm) >= self::MIN_JOINED_SEARCH_LENGTH,
+                    fn (Builder $query) => $query->orWhereRaw(
+                        "REPLACE(REPLACE(LOWER(products.product_name), ' ', ''), '-', '') LIKE ? ESCAPE '!'",
+                        [$this->likePattern($joinedTerm)],
+                    ),
+                )
+                ->when(
+                    $this->filters['search_ids'] ?? [],
+                    fn (Builder $query, array $ids) => $query->orWhereIntegerInRaw('products.id', $ids),
+                );
+        });
+    }
+
+    private function likePattern(string $term): string
+    {
+        return '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $term).'%';
     }
 
     //  PRICE SORT FILTER

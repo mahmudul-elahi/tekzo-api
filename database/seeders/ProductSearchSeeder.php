@@ -14,7 +14,7 @@ class ProductSearchSeeder extends Seeder
     public function run(): void
     {
         Product::query()
-            ->where('status', [ProductStatus::Active->value, ProductStatus::Comming->value])
+            ->whereIn('status', [ProductStatus::Active->value, ProductStatus::Comming->value])
             ->whereHas('stockVariant', fn ($q) => $q->where('status', '1'))
             ->whereHas('brand', fn ($q) => $q->where('status', true))
             ->with(['category', 'brand']) // ← eager load, নাহলে toSearchableArray() তে N+1

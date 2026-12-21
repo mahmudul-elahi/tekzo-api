@@ -9,12 +9,14 @@ use App\Models\Product\ProductVariant;
 use App\Repositories\BaseRepository;
 use App\Support\Filters\Product\ProductDisplayPrice;
 use App\Support\Filters\Product\ProductFilter;
+use App\Support\ProductSearchText;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\DB;
 use Meilisearch\Exceptions\ApiException;
+use Meilisearch\Exceptions\ExceptionInterface as MeilisearchException;
 
 class ProductRepository extends BaseRepository
 {
@@ -24,6 +26,15 @@ class ProductRepository extends BaseRepository
     private const int MAX_SEARCH_MATCHES = 1000;
 
     private const int MAX_SUGGESTIONS = 20;
+
+    private const int MIN_INDEX_SEARCH_LENGTH = 2;
+
+    private const int MAX_PARTIAL_MATCHES = 48;
+
+    /**
+     * Index attributes that say what a product is, unlike its headline and description.
+     */
+    private const array PRODUCT_ATTRIBUTES = ['keywords', 'name', 'name_words', 'joined_words', 'joined_models', 'category', 'brand'];
 
     /**
      * Categories listed before accessories when a search names only a phone brand or type.
@@ -186,7 +197,7 @@ class ProductRepository extends BaseRepository
                 });
             });
 
-        (new ProductFilter($filters))->apply($query);
+        (new ProductFilter($this->withSearchMatches($filters)))->apply($query);
 
         return $query;
     }
@@ -229,7 +240,7 @@ class ProductRepository extends BaseRepository
             ->select('products.*')
             ->where('brand_id', $brandId)
             ->tap(function ($query) use ($filters) {
-                (new ProductFilter($filters))->apply($query);
+                (new ProductFilter($this->withSearchMatches($filters)))->apply($query);
             })
             ->addSelect($this->listingPriceSelects())
             ->whereHas('brand', function ($query) {
@@ -312,7 +323,7 @@ class ProductRepository extends BaseRepository
             ->when(! $this->isPriceSort($filters['sort_by'] ?? null), fn (Builder $query) => $query->upcomingFirst())
             ->orderByRaw('has_stock DESC')
             ->tap(function ($query) use ($filters, $offerId) {
-                (new ProductFilter($filters, $offerId))->apply($query);
+                (new ProductFilter($this->withSearchMatches($filters), $offerId))->apply($query);
             })
             ->orderBy('numbering', 'asc')
             ->orderBy('products.id', 'asc')
@@ -394,7 +405,7 @@ class ProductRepository extends BaseRepository
                 ->orderByRaw('has_stock DESC');
         }
 
-        (new ProductFilter($filters))->apply($query);
+        (new ProductFilter($this->withSearchMatches($filters)))->apply($query);
 
         return $query->orderByDesc('products.id')->paginate($perPage);
     }
@@ -434,29 +445,147 @@ class ProductRepository extends BaseRepository
     }
 
     /**
-     * Ids of the index matches, most relevant first. "samsung" or "mobile" lists the phones
-     * before their chargers and cases; "samsung charger" keeps the plain relevance order.
+     * Ids of the index matches, most relevant first: phones for "samsung" or "mobile", then
+     * products whose name, category or brand matches, then those only described that way.
      *
      * @return SupportCollection<int, int>
      */
     private function searchIds(string $query, int $limit): SupportCollection
     {
-        $matches = Product::search($query, function ($meilisearch, string $query, array $options) {
-            $options['attributesToRetrieve'] = ['id'];
-            $options['matchingStrategy'] = 'last';
+        $products = $this->productMatchIds($query, $limit);
 
-            return $meilisearch->search($query, $options);
+        if ($products->isEmpty()) {
+            return $this->descriptionOrPartialMatchIds($query, $limit);
+        }
+
+        return $this->uniqueIds($products->concat($this->fullMatchIds($query, $limit)), $limit);
+    }
+
+    /**
+     * Add the search index matches to a listing's filters, so its search box understands the
+     * same spellings and typos as the main search. Descriptions count only when no name, category
+     * or brand matches, as listings have their own order and a passing mention would rank with
+     * real matches. When the index is down or older than this code, the listing still searches
+     * product names.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array<string, mixed>
+     */
+    private function withSearchMatches(array $filters): array
+    {
+        $search = $filters['search'] ?? null;
+
+        if (! is_string($search) || mb_strlen(trim($search)) < self::MIN_INDEX_SEARCH_LENGTH) {
+            return $filters;
+        }
+
+        try {
+            $ids = $this->productMatchIds($search, self::MAX_SEARCH_MATCHES);
+
+            if ($ids->isEmpty()) {
+                $ids = $this->descriptionOrPartialMatchIds($search, self::MAX_SEARCH_MATCHES);
+            }
+        } catch (MeilisearchException $e) {
+            report($e);
+
+            return $filters;
+        }
+
+        return [...$filters, 'search_ids' => $ids->all()];
+    }
+
+    /**
+     * Products with every word in their name, category or brand, phones first.
+     *
+     * @return SupportCollection<int, int>
+     */
+    private function productMatchIds(string $query, int $limit): SupportCollection
+    {
+        foreach (ProductSearchText::readings($query) as $reading) {
+            $matches = $this->indexIds($reading, $limit, ['matchingStrategy' => 'all', 'attributesToSearchOn' => self::PRODUCT_ATTRIBUTES]);
+
+            if ($matches->isNotEmpty()) {
+                return $this->uniqueIds($this->phoneIds($reading, $limit)->concat($matches), $limit);
+            }
+        }
+
+        return collect();
+    }
+
+    /**
+     * Products described with every word or, when there are none, the closest that miss some.
+     *
+     * @return SupportCollection<int, int>
+     */
+    private function descriptionOrPartialMatchIds(string $query, int $limit): SupportCollection
+    {
+        $matches = $this->fullMatchIds($query, $limit);
+
+        if ($matches->isEmpty()) {
+            $matches = $this->indexIds(ProductSearchText::normalize($query), min($limit, self::MAX_PARTIAL_MATCHES), ['matchingStrategy' => 'last']);
+        }
+
+        return $this->uniqueIds($matches, $limit);
+    }
+
+    /**
+     * Products with every word anywhere, descriptions included, in the first reading of the
+     * query that finds any.
+     *
+     * @return SupportCollection<int, mixed>
+     */
+    private function fullMatchIds(string $query, int $limit): SupportCollection
+    {
+        foreach (ProductSearchText::readings($query) as $reading) {
+            $matches = $this->indexIds($reading, $limit, ['matchingStrategy' => 'all']);
+
+            if ($matches->isNotEmpty()) {
+                return $matches;
+            }
+        }
+
+        return collect();
+    }
+
+    /**
+     * @param  SupportCollection<int, mixed>  $ids
+     * @return SupportCollection<int, int>
+     */
+    private function uniqueIds(SupportCollection $ids, int $limit): SupportCollection
+    {
+        return $ids->map(fn (mixed $id): int => (int) $id)
+            ->unique()
+            ->take($limit)
+            ->values();
+    }
+
+    /**
+     * @param  array<string, mixed>  $searchOptions
+     * @return SupportCollection<int, mixed>
+     */
+    private function indexIds(string $query, int $limit, array $searchOptions): SupportCollection
+    {
+        return Product::search($query, function ($meilisearch, string $query, array $options) use ($searchOptions) {
+            return $meilisearch->search($query, [...$options, ...$searchOptions, 'attributesToRetrieve' => ['id']]);
         })
             ->whereIn('status', [ProductStatus::Active->value, ProductStatus::Comming->value])
             ->take($limit)
             ->keys();
+    }
 
-        return $this->phoneIds($query, $limit)
-            ->concat($matches)
-            ->map(fn (mixed $id): int => (int) $id)
-            ->unique()
-            ->take($limit)
-            ->values();
+    /**
+     * Order by position in the given ids; products not among them come last.
+     *
+     * @param  array<int, int>  $ids
+     */
+    private function orderByRelevance(Builder $query, array $ids): void
+    {
+        if ($ids === []) {
+            return;
+        }
+
+        $positions = collect($ids)->map(fn (int $id, int $position): string => "WHEN {$id} THEN {$position}")->implode(' ');
+        $query->orderByRaw("CASE products.id {$positions} ELSE ".count($ids).' END');
     }
 
     /**
@@ -467,14 +596,14 @@ class ProductRepository extends BaseRepository
      */
     private function phoneIds(string $query, int $limit): SupportCollection
     {
-        if (in_array(mb_strtolower($query), self::NOT_PHONE_SEARCHES, true)) {
+        if (in_array(mb_strtolower(trim($query)), self::NOT_PHONE_SEARCHES, true)) {
             return collect();
         }
 
         try {
             return Product::search($query, function ($meilisearch, string $query, array $options) {
                 $options['attributesToRetrieve'] = ['id'];
-                $options['attributesToSearchOn'] = ['name', 'brand', 'category'];
+                $options['attributesToSearchOn'] = self::PRODUCT_ATTRIBUTES;
                 $options['matchingStrategy'] = 'all';
                 $options['filter'] = [
                     'category IN '.json_encode(self::PHONE_CATEGORIES),
@@ -533,9 +662,8 @@ class ProductRepository extends BaseRepository
 
         (new ProductFilter($filters))->apply($products);
 
-        if (! $isPriceSort && $ids->isNotEmpty()) {
-            $relevance = $ids->map(fn (int $id, int $position): string => "WHEN {$id} THEN {$position}")->implode(' ');
-            $products->orderByRaw("CASE products.id {$relevance} END");
+        if (! $isPriceSort) {
+            $this->orderByRelevance($products, $ids->all());
         }
 
         return $products->orderBy('products.id')->paginate($perPage);
@@ -543,7 +671,7 @@ class ProductRepository extends BaseRepository
 
     /**
      * The shop listing: visible products from active brands, in stock first.
-     * Without a price sort, then by numbering and newest; with one, the filter's
+     * Without a price sort, then by search relevance, numbering and newest; with one, the filter's
      * price ordering comes next and the id is the final tiebreaker.
      *
      * @param  array{search: mixed, brand: mixed, category: mixed, stock: mixed, min_price: mixed, max_price: mixed, sort_by: mixed}  $filters
@@ -551,6 +679,8 @@ class ProductRepository extends BaseRepository
     public function paginateShop(array $filters, int $perPage, mixed $page): LengthAwarePaginator
     {
         $isPriceSort = in_array($filters['sort_by'], ['price_asc', 'price_desc']);
+
+        $filters = $this->withSearchMatches($filters);
 
         $query = $this->query()
             ->select(
@@ -588,7 +718,8 @@ class ProductRepository extends BaseRepository
             // A price sort's own ordering has to be the next criterion right after
             // stock — numbering/id here would otherwise decide almost every row before
             // price ever got a chance to (orderBy calls are additive, not replacing).
-            ->when(! $isPriceSort, function ($query) {
+            ->when(! $isPriceSort, function ($query) use ($filters) {
+                $this->orderByRelevance($query, $filters['search_ids'] ?? []);
                 $query->orderBy('numbering', 'asc')->orderByDesc('id');
             })
             ->with([
@@ -644,6 +775,8 @@ class ProductRepository extends BaseRepository
     {
         $isPriceSort = in_array($filters['sort_by'], ['price_asc', 'price_desc']);
 
+        $filters = $this->withSearchMatches($filters);
+
         $query = $this->query()
             ->select('id', 'slug', 'product_name', 'headline', 'product_image', 'category_id', 'brand_id', 'has_official_warranty', 'is_chinese', 'is_unofficial', 'is_refurbished', 'purchase_point', 'booking_amount', 'status', 'a_status')
             ->where('status', ProductStatus::Active->value)
@@ -666,7 +799,8 @@ class ProductRepository extends BaseRepository
             ->whereIn('products.status', [ProductStatus::Active->value, ProductStatus::Comming->value])
             ->when(! $isPriceSort, fn (Builder $query) => $query->upcomingFirst())
             ->orderByRaw('CASE WHEN has_stock > 0 THEN 0 ELSE 1 END ASC')
-            ->when(! $isPriceSort, function ($query) {
+            ->when(! $isPriceSort, function ($query) use ($filters) {
+                $this->orderByRelevance($query, $filters['search_ids'] ?? []);
                 $query->orderBy('numbering', 'asc')->orderByDesc('id');
             })
             ->withCount(['giftProduct', 'cares'])
@@ -749,11 +883,11 @@ class ProductRepository extends BaseRepository
         return $this->query()
             ->select(['id', 'product_name', 'slug', 'headline', 'category_id', 'brand_id'])
             ->tap(function ($query) use ($filters) {
-                (new ProductFilter([
+                (new ProductFilter($this->withSearchMatches([
                     'brand' => $filters['brand'],
                     'category' => $filters['category'],
                     'search' => $filters['search'],
-                ]))->apply($query);
+                ])))->apply($query);
             })
             ->whereHas('preOwned')
             ->when($stock === 'in_stock', fn ($query) => $query->whereHas('preOwned', $available))

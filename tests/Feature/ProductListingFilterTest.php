@@ -10,8 +10,11 @@ use App\Repositories\Product\ProductRepository;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Laravel\Scout\Builder;
 use Laravel\Scout\EngineManager;
 use Laravel\Scout\Engines\Engine;
+use Meilisearch\Endpoints\Indexes;
+use Meilisearch\Exceptions\CommunicationException;
 use Mockery;
 use Mockery\MockInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -165,12 +168,21 @@ class ProductListingFilterTest extends TestCase
 
     public function test_power_search_does_not_put_phones_first(): void
     {
-        $engine = Mockery::mock(Engine::class);
-        $engine->shouldReceive('keys')->once()->andReturn(collect([4, 1]));
-        app(EngineManager::class)->extend('fake', fn () => $engine);
-        config(['scout.driver' => 'fake']);
+        $this->searchIndexAnswers(fn (string $query, array $options): array => is_array($options['filter'] ?? null) ? [1] : [4, 1]);
 
         $this->assertSame([4, 1], $this->getJson('/api/v1/search-products?query=Power')->assertOk()->json('data.*.id'));
+    }
+
+    public function test_search_lists_products_only_described_that_way_last(): void
+    {
+        $this->searchIndexAnswers(fn (string $query, array $options): array => match (true) {
+            is_array($options['filter'] ?? null) => [],
+            isset($options['attributesToSearchOn']) => [5, 2],
+            default => [1, 2, 5],
+        });
+
+        $this->assertSame([5, 2, 1], $this->getJson('/api/v1/search-products?query=laptop')->assertOk()->json('data.*.id'));
+        $this->assertNotContains(1, $this->shopSearchIds('laptop'));
     }
 
     public function test_suggestions_send_only_the_brand_and_category_fields_shown(): void
@@ -189,6 +201,54 @@ class ProductListingFilterTest extends TestCase
 
         $this->getJson('/api/v1/search?query=nothing')->assertOk()->assertJsonPath('data.pagination.total', 0);
         $this->getJson('/api/v1/search?query=')->assertOk()->assertJsonPath('data.products', []);
+    }
+
+    #[DataProvider('joinedNameSearches')]
+    public function test_listing_search_ignores_spaces_and_hyphens_in_names(string $search, array $expectedIds): void
+    {
+        $this->assertSame($expectedIds, $this->getJson('/api/v1/new-arrival-products?'.http_build_query(['search' => $search]))->assertOk()->json('data.data.*.id'));
+    }
+
+    /**
+     * @return array<string, array{string, array<int, int>}>
+     */
+    public static function joinedNameSearches(): array
+    {
+        return [
+            'two words typed as one' => ['powerbank', [4]],
+            'hyphenated' => ['Watch-Ultra', [2]],
+            'too short to join' => ['d-c', []],
+        ];
+    }
+
+    public function test_shop_search_adds_the_index_matches_in_relevance_order(): void
+    {
+        $this->searchIndexReturns([3, 1, 5]);
+
+        $this->assertSame([3, 1, 4, 5], $this->shopSearchIds('powerbank'), 'in stock first, then index order, then name-only matches');
+    }
+
+    public function test_shop_search_still_matches_names_when_the_index_is_down(): void
+    {
+        $engine = Mockery::mock(Engine::class);
+        $engine->shouldReceive('keys')->andThrow(new CommunicationException('Connection refused'));
+        app(EngineManager::class)->extend('fake', fn () => $engine);
+        config(['scout.driver' => 'fake']);
+
+        $this->assertSame([4], $this->shopSearchIds('powerbank'));
+    }
+
+    public function test_search_lists_partial_matches_only_when_nothing_matches_every_word(): void
+    {
+        $strategies = [];
+        $this->searchIndexAnswers(function (string $query, array $options) use (&$strategies): array {
+            $strategies[] = $options['matchingStrategy'];
+
+            return $options['matchingStrategy'] === 'last' ? [3, 1] : [];
+        });
+
+        $this->assertSame([3, 1], $this->getJson('/api/v1/search-products?query=charger+zzz')->assertOk()->json('data.*.id'));
+        $this->assertSame('all', $strategies[0]);
     }
 
     public function test_used_devices_are_either_in_stock_or_out_of_stock(): void
@@ -233,6 +293,29 @@ class ProductListingFilterTest extends TestCase
         $engine = Mockery::mock(Engine::class);
         $engine->shouldReceive('keys')->andReturn(collect($ids));
 
+        app(EngineManager::class)->extend('fake', fn () => $engine);
+        config(['scout.driver' => 'fake']);
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    private function shopSearchIds(string $search): array
+    {
+        $filters = array_fill_keys(['brand', 'category', 'stock', 'min_price', 'max_price', 'sort_by'], null);
+
+        return app(ProductRepository::class)->paginateShop(['search' => $search, ...$filters], 10, 1)->pluck('id')->all();
+    }
+
+    /**
+     * @param  \Closure(string, array<string, mixed>): array<int, int>  $answer
+     */
+    private function searchIndexAnswers(\Closure $answer): void
+    {
+        $index = Mockery::mock(Indexes::class);
+        $index->shouldReceive('search')->andReturnUsing($answer);
+        $engine = Mockery::mock(Engine::class);
+        $engine->shouldReceive('keys')->andReturnUsing(fn (Builder $builder) => collect(($builder->callback)($index, $builder->query, [])));
         app(EngineManager::class)->extend('fake', fn () => $engine);
         config(['scout.driver' => 'fake']);
     }
