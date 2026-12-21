@@ -145,6 +145,44 @@ class ProductListingFilterTest extends TestCase
         ];
     }
 
+    public function test_suggestions_keep_the_index_order_and_drop_hidden_products(): void
+    {
+        DB::table('products')->where('id', 1)->update(['status' => 0]);
+        $this->searchIndexReturns([3, 1, 5, 2, 999]);
+
+        $this->assertSame([3, 5, 2], $this->getJson('/api/v1/search-products?query=any')->assertOk()->json('data.*.id'));
+    }
+
+    public function test_search_lists_matching_phones_before_other_matches(): void
+    {
+        $engine = Mockery::mock(Engine::class);
+        $engine->shouldReceive('keys')->andReturn(collect([3, 1, 5, 2]), collect([2, 1]));
+        app(EngineManager::class)->extend('fake', fn () => $engine);
+        config(['scout.driver' => 'fake']);
+
+        $this->assertSame([2, 1, 3, 5], $this->getJson('/api/v1/search-products?query=samsung')->assertOk()->json('data.*.id'));
+    }
+
+    public function test_power_search_does_not_put_phones_first(): void
+    {
+        $engine = Mockery::mock(Engine::class);
+        $engine->shouldReceive('keys')->once()->andReturn(collect([4, 1]));
+        app(EngineManager::class)->extend('fake', fn () => $engine);
+        config(['scout.driver' => 'fake']);
+
+        $this->assertSame([4, 1], $this->getJson('/api/v1/search-products?query=Power')->assertOk()->json('data.*.id'));
+    }
+
+    public function test_suggestions_send_only_the_brand_and_category_fields_shown(): void
+    {
+        $this->searchIndexReturns([1]);
+
+        $product = $this->getJson('/api/v1/search-products?query=imac')->assertOk()->json('data.0');
+
+        $this->assertSame(['id', 'name', 'slug'], array_keys($product['category']));
+        $this->assertSame(['id', 'name', 'slug', 'primary_logo'], array_keys($product['brand']));
+    }
+
     public function test_search_without_matches_or_query_returns_no_products(): void
     {
         $this->searchIndexReturns([]);

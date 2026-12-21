@@ -145,6 +145,7 @@ return [
             'products' => [
                 'filterableAttributes' => [
                     'status',
+                    'category',
                 ],
             ],
             // 'users' => [

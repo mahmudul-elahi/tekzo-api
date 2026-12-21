@@ -12,7 +12,9 @@ use App\Support\Filters\Product\ProductFilter;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\DB;
+use Meilisearch\Exceptions\ApiException;
 
 class ProductRepository extends BaseRepository
 {
@@ -20,6 +22,18 @@ class ProductRepository extends BaseRepository
      * Meilisearch returns at most this many matches (its default maxTotalHits).
      */
     private const int MAX_SEARCH_MATCHES = 1000;
+
+    private const int MAX_SUGGESTIONS = 20;
+
+    /**
+     * Categories listed before accessories when a search names only a phone brand or type.
+     */
+    private const array PHONE_CATEGORIES = ['Smart Phones', 'Galaxy', 'iPhone', 'Pixel'];
+
+    /**
+     * Words in some phone names ("Moto G Power") that customers type for other products.
+     */
+    private const array NOT_PHONE_SEARCHES = ['power', 'air'];
 
     public function __construct(Product $product)
     {
@@ -392,36 +406,90 @@ class ProductRepository extends BaseRepository
      */
     public function searchSuggestions(string $query): Collection
     {
-        return Product::search($query, function ($meilisearch, string $query, array $options) {
-            $options['attributesToSearchOn'] = [
-                'name',
-                'name_words',
-                'headline',
-                'short_description',
-                'category',
-                'brand',
-            ];
+        // Twice as many as shown, as products hidden from the shop are dropped below
+        $ids = $this->searchIds($query, self::MAX_SUGGESTIONS * 2);
+        $positions = $ids->flip();
+
+        return Product::query()
+            ->whereIntegerInRaw('products.id', $ids)
+            ->whereIn('products.status', [ProductStatus::Active->value, ProductStatus::Comming->value])
+            ->whereHas('brand', function ($q) {
+                $q->where('status', true);
+            })
+            ->with([
+                'category:id,name,slug',
+                'offerProduct',
+                'stockVariant' => function ($q) {
+                    $q->where('status', '1')
+                        ->with('price')
+                        ->orderByLowestPrice();
+                },
+                'brand:id,name,slug,primary_logo',
+            ])
+            ->withCount('cares')
+            ->get()
+            ->sortBy(fn (Product $product): int => $positions[$product->id])
+            ->take(self::MAX_SUGGESTIONS)
+            ->values();
+    }
+
+    /**
+     * Ids of the index matches, most relevant first. "samsung" or "mobile" lists the phones
+     * before their chargers and cases; "samsung charger" keeps the plain relevance order.
+     *
+     * @return SupportCollection<int, int>
+     */
+    private function searchIds(string $query, int $limit): SupportCollection
+    {
+        $matches = Product::search($query, function ($meilisearch, string $query, array $options) {
+            $options['attributesToRetrieve'] = ['id'];
             $options['matchingStrategy'] = 'last';
 
             return $meilisearch->search($query, $options);
         })
-            ->query(function ($builder) {
-                $builder->with([
-                    'category',
-                    'offerProduct',
-                    'stockVariant' => function ($q) {
-                        $q->where('status', '1')
-                            ->with('price')
-                            ->orderByLowestPrice();
-                    },
-                    'brand',
-                ])->whereHas('brand', function ($q) {
-                    $q->where('status', true);
-                })->withCount('cares');
-            })
             ->whereIn('status', [ProductStatus::Active->value, ProductStatus::Comming->value])
-            ->take(20)
-            ->get();
+            ->take($limit)
+            ->keys();
+
+        return $this->phoneIds($query, $limit)
+            ->concat($matches)
+            ->map(fn (mixed $id): int => (int) $id)
+            ->unique()
+            ->take($limit)
+            ->values();
+    }
+
+    /**
+     * Phones with every word of the query in their name, brand or category. Best match
+     * first, then newest. Empty for "samsung charger", as no phone matches both words.
+     *
+     * @return SupportCollection<int, mixed>
+     */
+    private function phoneIds(string $query, int $limit): SupportCollection
+    {
+        if (in_array(mb_strtolower($query), self::NOT_PHONE_SEARCHES, true)) {
+            return collect();
+        }
+
+        try {
+            return Product::search($query, function ($meilisearch, string $query, array $options) {
+                $options['attributesToRetrieve'] = ['id'];
+                $options['attributesToSearchOn'] = ['name', 'brand', 'category'];
+                $options['matchingStrategy'] = 'all';
+                $options['filter'] = [
+                    'category IN '.json_encode(self::PHONE_CATEGORIES),
+                    'status IN ['.ProductStatus::Active->value.', '.ProductStatus::Comming->value.']',
+                ];
+                $options['sort'] = ['id:desc'];
+
+                return $meilisearch->search($query, $options);
+            })->take($limit)->keys();
+        } catch (ApiException $e) {
+            // The index settings are older than this code (run app:meilisearch): search still works
+            report($e);
+
+            return collect();
+        }
     }
 
     /**
@@ -433,14 +501,7 @@ class ProductRepository extends BaseRepository
      */
     public function paginateSearch(string $query, array $filters, int $perPage): LengthAwarePaginator
     {
-        $ids = Product::search($query, function ($meilisearch, string $query, array $options) {
-            $options['attributesToRetrieve'] = ['id'];
-
-            return $meilisearch->search($query, $options);
-        })
-            ->take(self::MAX_SEARCH_MATCHES)
-            ->keys()
-            ->map(fn (mixed $id): int => (int) $id);
+        $ids = $this->searchIds($query, self::MAX_SEARCH_MATCHES);
 
         $isPriceSort = in_array($filters['sort_by'], ['price_asc', 'price_desc'], true);
 
@@ -623,9 +684,9 @@ class ProductRepository extends BaseRepository
     /**
      * Distinct brand ids of active refurbished products from active brands.
      *
-     * @return \Illuminate\Support\Collection<int, int>
+     * @return SupportCollection<int, int>
      */
-    public function refurbishedBrandIds(): \Illuminate\Support\Collection
+    public function refurbishedBrandIds(): SupportCollection
     {
         return $this->query()
             ->select('brand_id')

@@ -47,11 +47,15 @@ class ProductSearchService
 
     /**
      * Join two-word spellings customers type ("i phone") into the one-word
-     * product name ("iphone") so the search engine can match it exactly.
+     * product name ("iphone") so the search engine can match it exactly. Bangla digits
+     * become the ones product names use ("১৭" is "17").
      */
     private function normalize(string $query): string
     {
-        $query = mb_scrub($query, 'UTF-8');
+        $query = strtr(mb_scrub($query, 'UTF-8'), [
+            '০' => '0', '১' => '1', '২' => '2', '৩' => '3', '৪' => '4',
+            '৫' => '5', '৬' => '6', '৭' => '7', '৮' => '8', '৯' => '9',
+        ]);
 
         $normalized = preg_replace(
             [

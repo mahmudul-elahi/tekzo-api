@@ -50,6 +50,44 @@ class ConfigureMeiliSearch extends Command
             'disableOnNumbers' => true,
         ]);
 
+        // One way: a search for the key also finds the values
+        $index->updateSynonyms([
+            'mobile' => ['phone', 'phones'],
+            'cover' => ['case'],
+            'headfone' => ['headphone'],
+            'মোবাইল' => ['phone', 'phones'],
+            'ফোন' => ['phone', 'phones'],
+            'আইফোন' => ['iphone'],
+            'আইপ্যাড' => ['ipad'],
+            'ম্যাকবুক' => ['macbook'],
+            'এয়ারপডস' => ['airpods'],
+            'অ্যাপল' => ['apple'],
+            'স্যামসাং' => ['samsung'],
+            'গ্যালাক্সি' => ['galaxy'],
+            'শাওমি' => ['xiaomi'],
+            'রেডমি' => ['redmi'],
+            'রিয়েলমি' => ['realme'],
+            'অপো' => ['oppo'],
+            'ভিভো' => ['vivo'],
+            'ওয়ানপ্লাস' => ['oneplus'],
+            'পিক্সেল' => ['pixel'],
+            'নোকিয়া' => ['nokia'],
+            'চার্জার' => ['charger'],
+            'কভার' => ['case'],
+            'হেডফোন' => ['headphone'],
+            'ইয়ারবাডস' => ['earbuds'],
+            'ঘড়ি' => ['watch'],
+            'ওয়াচ' => ['watch'],
+            'ল্যাপটপ' => ['laptop'],
+            'ট্যাব' => ['tablet'],
+            'স্পিকার' => ['speaker'],
+            'প্রো' => ['pro'],
+            'ম্যাক্স' => ['max'],
+            'আল্ট্রা' => ['ultra'],
+        ]);
+
+        // Never add words from product names here ("pro", "max", "ultra", "nothing"):
+        // a stop word is ignored, so "pro max" would match any product
         $index->updateStopWords([
             // =====================
             // ENGLISH — Articles & Determiners
@@ -676,7 +714,6 @@ class ConfigureMeiliSearch extends Command
             'anyone',
             'anything',
             'everything',
-            'nothing',
             'somewhere',
             'anywhere',
             'everywhere',
@@ -1059,11 +1096,6 @@ class ConfigureMeiliSearch extends Command
             'cool',
             'smart',
             'mini',
-            'pro',
-            'max',
-            'plus',
-            'ultra',
-            'lite',
             'basic',
             'standard',
             'advanced',
@@ -1312,9 +1344,10 @@ class ConfigureMeiliSearch extends Command
             'বেশ',
             'মোটা',
         ]);
-        // Filterable — where('status', ...)
+        // Filterable — where('status', ...) and the phones-first search
         $index->updateFilterableAttributes([
             'status',
+            'category',
         ]);
 
         // Sortable
