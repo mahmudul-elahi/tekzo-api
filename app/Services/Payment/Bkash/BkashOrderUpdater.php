@@ -6,6 +6,7 @@ use App\Enums\OnlinePaymentStatusEnum;
 use App\Jobs\Order\OrderConfirmJob;
 use App\Models\Order\Order;
 use App\Models\Order\OrderPaymentHistory;
+use App\Services\Conversion\OrderConversionService;
 use Illuminate\Support\Facades\Log;
 
 class BkashOrderUpdater
@@ -43,6 +44,7 @@ class BkashOrderUpdater
         // The order is confirmed once it's first paid (COD orders are confirmed when placed).
         if ($isFirstPayment) {
             OrderConfirmJob::dispatch($order)->afterCommit();
+            app(OrderConversionService::class)->queuePurchase($order);
         }
 
         Log::info('bKash: payment success', [

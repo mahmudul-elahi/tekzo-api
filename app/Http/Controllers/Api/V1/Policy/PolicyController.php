@@ -27,7 +27,7 @@ class PolicyController extends Controller
         $widget = $this->policyService->findByType($type);
 
         if (! $widget instanceof Widget) {
-            return errorResponse([], 404);
+            return responseMessage('Policy not found', 404, []);
         }
 
         return successResponse([

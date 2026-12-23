@@ -7,6 +7,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Checkout\CheckoutRequest;
 use App\Jobs\Order\OrderConfirmJob;
 use App\Models\Order\Order;
+use App\Services\Conversion\OrderAttributionService;
+use App\Services\Conversion\OrderConversionService;
 use App\Services\Order\CheckoutService;
 use App\Services\Order\OrderPaymentService;
 use Throwable;
@@ -16,6 +18,8 @@ class CheckoutController extends Controller
     public function __construct(
         private readonly CheckoutService $checkoutService,
         private readonly OrderPaymentService $paymentService,
+        private readonly OrderAttributionService $attributions,
+        private readonly OrderConversionService $conversions,
     ) {}
 
     /**
@@ -41,6 +45,8 @@ class CheckoutController extends Controller
             return responseMessage('Cart item not found', 400);
         }
 
+        $this->attributions->remember($order, $request);
+
         if ($request->payment_method === 'online') {
             return $this->paymentService->startSslCommerz($order, $this->paymentService->checkoutAmount($order));
         }
@@ -52,6 +58,7 @@ class CheckoutController extends Controller
         }
 
         OrderConfirmJob::dispatch($order);
+        $this->conversions->queuePurchase($order);
 
         return responseMessage(message: 'Checkout successful', data: [
             'invoice_number' => $order->invoice_number,

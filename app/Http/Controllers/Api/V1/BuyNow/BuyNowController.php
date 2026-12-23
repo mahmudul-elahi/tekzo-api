@@ -8,6 +8,8 @@ use App\Http\Requests\BuyNow\GuestCouponCheckRequest;
 use App\Http\Requests\BuyNow\GuestOrderRequest;
 use App\Http\Requests\BuyNow\GuestRepayRequest;
 use App\Jobs\Order\OrderConfirmJob;
+use App\Services\Conversion\OrderAttributionService;
+use App\Services\Conversion\OrderConversionService;
 use App\Services\Order\GuestOrderService;
 use App\Services\Order\OrderPaymentService;
 use App\Services\Order\PaymentCallbackService;
@@ -23,6 +25,8 @@ class BuyNowController extends Controller
         private readonly GuestOrderService $guestOrderService,
         private readonly OrderPaymentService $paymentService,
         private readonly PaymentCallbackService $callbackService,
+        private readonly OrderAttributionService $attributions,
+        private readonly OrderConversionService $conversions,
     ) {}
 
     /**
@@ -37,6 +41,7 @@ class BuyNowController extends Controller
     public function gustBuyNow(GuestOrderRequest $request): mixed
     {
         $order = $this->guestOrderService->placeOrder($request->validated());
+        $this->attributions->remember($order, $request);
 
         $amount = $this->paymentService->checkoutAmount($order);
 
@@ -49,6 +54,7 @@ class BuyNowController extends Controller
         }
 
         OrderConfirmJob::dispatch($order);
+        $this->conversions->queuePurchase($order);
 
         return responseMessage(message: 'Congratulations! You have successfully placed your order', data: [
             'invoice_number' => $order->invoice_number,

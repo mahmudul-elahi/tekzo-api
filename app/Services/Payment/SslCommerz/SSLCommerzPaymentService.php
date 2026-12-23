@@ -6,6 +6,7 @@ use App\Enums\OnlinePaymentStatusEnum;
 use App\Jobs\Order\OrderConfirmJob;
 use App\Models\Order\Order;
 use App\Models\Order\OrderPaymentHistory;
+use App\Services\Conversion\OrderConversionService;
 use Exception;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -87,6 +88,7 @@ class SSLCommerzPaymentService
         // The order is confirmed once it's first paid (COD orders are confirmed when placed).
         if ($isFirstPayment) {
             OrderConfirmJob::dispatch($order)->afterCommit();
+            app(OrderConversionService::class)->queuePurchase($order);
         }
 
         Log::info('SSLCommerz: payment success', [

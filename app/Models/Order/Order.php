@@ -95,6 +95,16 @@ class Order extends Model
         return $this->hasMany(OrderList::class, 'order_id', 'id');
     }
 
+    /**
+     * What the website knew about the visit this order came from.
+     *
+     * @return HasOne<OrderAttribution, $this>
+     */
+    public function attribution(): HasOne
+    {
+        return $this->hasOne(OrderAttribution::class);
+    }
+
     public function contact(): BelongsTo
     {
         return $this->belongsTo(Contact::class, 'contact_id', 'id');

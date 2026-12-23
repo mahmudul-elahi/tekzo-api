@@ -18,6 +18,8 @@ class SingleProductResource extends JsonResource
         return [
             'id' => $this->id,
             'slug' => $this->slug,
+            'gtin' => $this->sharedByVariants('gtin'),
+            'mpn' => $this->sharedByVariants('mpn'),
             'product_name' => $this->product_name,
             'headline' => $this->headline,
             'product_image' => $this->product_image,
@@ -61,6 +63,17 @@ class SingleProductResource extends JsonResource
             'specifications' => $this->formattedSpecifications(),
             'seoData' => $this->getSeoData(),
         ];
+    }
+
+    /**
+     * A barcode or part number belongs to a variant. It also identifies the product itself only
+     * when every variant has the same one, as with a product that has a single variant.
+     */
+    private function sharedByVariants(string $column): ?string
+    {
+        $values = $this->variants->pluck($column)->unique();
+
+        return $values->count() === 1 ? $values->first() : null;
     }
 
     public function formattedVideos()
@@ -176,10 +189,10 @@ class SingleProductResource extends JsonResource
         $displayVariant = $this->variants->firstWhere('stock', true)
             ?? $this->variants->first();
 
-        $price = $displayVariant->price;
+        $price = $displayVariant?->price;
         $regularPrice = $price->max_retail_price ?? 0;
 
-        $offerProductDiscount = $displayVariant->offerProduct?->discount_amount;
+        $offerProductDiscount = $displayVariant?->offerProduct?->discount_amount;
 
         if ($offerProductDiscount > 0) {
             ['percent' => $discountPercent, 'fixed' => $discountFixed] =
@@ -290,6 +303,8 @@ class SingleProductResource extends JsonResource
                 'id' => $variant->id,
                 'product_id' => $variant->product_id,
                 'sku' => $variant->sku,
+                'gtin' => $variant->gtin,
+                'mpn' => $variant->mpn,
                 'stock' => $variant->stock,
                 'is_prebook' => $variant->is_prebook,
                 'regular_price' => $regularPrice,

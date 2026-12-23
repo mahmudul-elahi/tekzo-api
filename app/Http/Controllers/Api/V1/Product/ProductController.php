@@ -42,7 +42,7 @@ class ProductController extends Controller
             $preOwned = $this->productService->findPreOwnedDetail($preOwnedId, $request);
 
             if (! $preOwned instanceof PreOwned) {
-                return errorResponse([], 404);
+                return responseMessage('Product not found', 404, []);
             }
 
             return successResponse(SinglePreOwnedProductResource::make($preOwned));
@@ -51,7 +51,7 @@ class ProductController extends Controller
         $product = $this->productService->findProductDetail($slug, $request);
 
         if (! $product instanceof Product) {
-            return errorResponse([], 404);
+            return responseMessage('Product not found', 404, []);
         }
 
         return successResponse(SingleProductResource::make($product));
@@ -103,7 +103,7 @@ class ProductController extends Controller
         $category = $this->listingService->findCategoryBanner($slug);
 
         if (! $category instanceof Category) {
-            return errorResponse([], 404);
+            return responseMessage('Category not found', 404, []);
         }
 
         return successResponse([
@@ -125,7 +125,7 @@ class ProductController extends Controller
         ]);
 
         if (! $category instanceof Category) {
-            return errorResponse([], 404);
+            return responseMessage('Category not found', 404, []);
         }
 
         return successResponse(SingleCategoryProductResource::make($category));
@@ -144,7 +144,7 @@ class ProductController extends Controller
         ]);
 
         if (! $brand instanceof Brand) {
-            return errorResponse([], 404);
+            return responseMessage('Brand not found', 404, []);
         }
 
         return successResponse(SingleBrandProductResource::make($brand));
