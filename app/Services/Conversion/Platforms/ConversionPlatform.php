@@ -19,6 +19,9 @@ interface ConversionPlatform
 
     public function accepts(ConversionEvent $event): bool;
 
+    /** How long to wait before reporting an order. */
+    public function delaySeconds(): int;
+
     /**
      * @throws ConnectionException
      */

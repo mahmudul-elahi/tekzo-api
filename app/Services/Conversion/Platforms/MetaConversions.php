@@ -29,6 +29,11 @@ class MetaConversions implements ConversionPlatform
         return $event === ConversionEvent::Purchase;
     }
 
+    public function delaySeconds(): int
+    {
+        return 0;
+    }
+
     public function send(ConversionEvent $event, string $eventId, PurchaseData $purchase): Response
     {
         $url = sprintf('https://graph.facebook.com/%s/%s/events', config('conversions.meta.api_version'), config('conversions.meta.pixel_id'));

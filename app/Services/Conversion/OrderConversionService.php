@@ -76,7 +76,7 @@ class OrderConversionService
                 $conversion = $this->conversions->open($order, $platform->key(), $event, $status);
 
                 if ($conversion instanceof OrderConversion && $status === ConversionStatus::Pending) {
-                    SendOrderConversionJob::dispatch($conversion->id)->afterCommit();
+                    SendOrderConversionJob::dispatch($conversion->id)->delay($platform->delaySeconds())->afterCommit();
                 }
             }
         });

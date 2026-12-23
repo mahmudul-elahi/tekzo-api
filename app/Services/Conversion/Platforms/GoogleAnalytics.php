@@ -35,6 +35,11 @@ class GoogleAnalytics implements ConversionPlatform
         return true;
     }
 
+    public function delaySeconds(): int
+    {
+        return 0;
+    }
+
     public function send(ConversionEvent $event, string $eventId, PurchaseData $purchase): Response
     {
         $attribution = $purchase->attribution();

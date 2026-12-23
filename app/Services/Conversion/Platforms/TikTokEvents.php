@@ -16,6 +16,12 @@ class TikTokEvents implements ConversionPlatform
 {
     private const string URL = 'https://business-api.tiktok.com/open_api/v1.3/event/track/';
 
+    /**
+     * TikTok merges the browser's copy of a sale with ours only when they arrive more than
+     * 5 minutes apart.
+     */
+    private const int DELAY_SECONDS = 600;
+
     public function key(): string
     {
         return 'tiktok';
@@ -29,6 +35,11 @@ class TikTokEvents implements ConversionPlatform
     public function accepts(ConversionEvent $event): bool
     {
         return $event === ConversionEvent::Purchase;
+    }
+
+    public function delaySeconds(): int
+    {
+        return self::DELAY_SECONDS;
     }
 
     public function send(ConversionEvent $event, string $eventId, PurchaseData $purchase): Response

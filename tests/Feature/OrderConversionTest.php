@@ -92,10 +92,23 @@ class OrderConversionTest extends TestCase
 
         Http::assertSent(fn (Request $request): bool => $request->hasHeader('Access-Token', 'tt-token')
             && $request['event_source_id'] === 'TTPIXEL'
-            && $request['data'][0]['event'] === 'CompletePayment'
+            && $request['data'][0]['event'] === 'PlaceAnOrder'
             && $request['data'][0]['event_id'] === 'purchase.'.self::INVOICE
             && $request['data'][0]['user']['phone'] === hash('sha256', '+8801712345678'));
         $this->assertDatabaseHas('order_conversions', ['platform' => 'tiktok', 'status' => 'sent']);
+    }
+
+    public function test_only_tiktok_is_reported_later_so_it_can_merge_the_browsers_copy(): void
+    {
+        Queue::fake();
+        $this->enableMeta();
+        $this->enableTikTok();
+
+        $this->service()->queuePurchase($this->createPaidOrder());
+
+        $delays = Queue::pushed(SendOrderConversionJob::class)
+            ->mapWithKeys(fn (SendOrderConversionJob $job): array => [OrderConversion::findOrFail($job->conversionId)->platform => $job->delay]);
+        $this->assertSame(['meta' => 0, 'tiktok' => 600], $delays->all());
     }
 
     public function test_an_error_tiktok_reports_with_status_200_is_not_counted_as_sent(): void

@@ -22,8 +22,9 @@ return [
         'pixel_code' => env('TIKTOK_PIXEL_CODE'),
         'access_token' => env('TIKTOK_EVENTS_TOKEN'),
         'test_event_code' => env('TIKTOK_TEST_EVENT_CODE'),
-        // Must be the name the browser tag sends, or TikTok counts the purchase twice.
-        'event_name' => env('TIKTOK_PURCHASE_EVENT', 'CompletePayment'),
+        // Must be the name the browser tag sends, or TikTok counts the purchase twice. TikTok
+        // retires PlaceAnOrder in 2027: change this on the day the tag changes to Purchase.
+        'event_name' => env('TIKTOK_PURCHASE_EVENT', 'PlaceAnOrder'),
     ],
 
     // Set these only once the browser no longer sends "purchase" to GA4.
