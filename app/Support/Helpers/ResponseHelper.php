@@ -33,7 +33,8 @@ if (! function_exists('successResponse')) {
 
 if (! function_exists('errorResponse')) {
     /**
-     * Return a JSON response for error scenarios.
+     * Return a JSON response for error scenarios. A text is also sent as the message, which is
+     * where the website looks for it.
      *
      * @param  mixed|null  $data  Additional data to include in the response.
      * @param  int  $code  HTTP status code (default: 400).
@@ -41,6 +42,7 @@ if (! function_exists('errorResponse')) {
     function errorResponse(mixed $data = null, int $code = 400): JsonResponse
     {
         return response()->json([
+            ...(is_string($data) ? ['message' => $data] : []),
             'data' => $data,
         ], $code);
     }

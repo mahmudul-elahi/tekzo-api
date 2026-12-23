@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Repositories\Blog\BlogPostRepository;
 use App\Repositories\Brand\BrandRepository;
+use App\Repositories\Career\CareerRepository;
 use App\Repositories\Category\CategoryRepository;
+use App\Repositories\Outlet\OutletRepository;
 use App\Repositories\Policy\PolicyRepository;
 use App\Repositories\Product\ProductRepository;
 use Illuminate\Database\QueryException;
@@ -52,6 +55,10 @@ class NotFoundResponseTest extends TestCase
             'category' => ['category/none', CategoryRepository::class, 'findBannerBySlug', 'Category not found'],
             'category products' => ['category/none/products', CategoryRepository::class, 'findWithChildrenBySlug', 'Category not found'],
             'policy' => ['policies/none', PolicyRepository::class, 'findByType', 'Policy not found'],
+            'outlet' => ['outlets/none/detail', OutletRepository::class, 'findActiveBySlug', 'Outlet not found'],
+            'blog post' => ['blogs/none', BlogPostRepository::class, 'findPublishedBySlug', 'Blog post not found'],
+            'blog tag' => ['blog-tags/none', BlogPostRepository::class, 'findPublishedTagBySlug', 'Tag not found'],
+            'job' => ['careers/none', CareerRepository::class, 'findActiveBySlug', 'Career not found'],
         ];
     }
 

@@ -62,7 +62,7 @@ class ProductController extends Controller
         $result = $this->reviewService->forProduct($slug, clampPerPage($request->input('per_page'), 5, 48));
 
         if (! $result) {
-            return errorResponse([], 404);
+            return responseMessage('Product not found', 404, []);
         }
 
         $summary = $result['summary'];
@@ -88,7 +88,7 @@ class ProductController extends Controller
         $relatedProducts = $this->productService->relatedProducts($slug);
 
         if (! $relatedProducts instanceof Collection) {
-            return errorResponse([], 404);
+            return responseMessage('Product not found', 404, []);
         }
 
         return successResponse(ProductResource::collection($relatedProducts));
@@ -155,7 +155,7 @@ class ProductController extends Controller
         $related = $this->productService->relatedPreOwneds($slug, $request->input('preOwnedId'));
 
         if (! $related instanceof Collection) {
-            return errorResponse([], 404);
+            return responseMessage('Product not found', 404, []);
         }
 
         return successResponse(PreOwnedResource::collection($related));
