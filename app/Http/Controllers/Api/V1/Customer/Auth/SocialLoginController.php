@@ -19,7 +19,7 @@ class SocialLoginController extends Controller
     public function login(SocialLoginRequest $request, SocialProvider $provider): JsonResponse
     {
         return successResponse([
-            'access_token' => $this->socialAuth->login($provider, $request->string('token')->toString(), $request->validated('name')),
+            ...$this->socialAuth->login($provider, $request->string('token')->toString(), $request->validated('name')),
             'token_type' => 'Bearer',
         ]);
     }

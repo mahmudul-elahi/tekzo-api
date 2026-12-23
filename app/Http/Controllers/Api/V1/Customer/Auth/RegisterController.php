@@ -14,7 +14,7 @@ class RegisterController extends Controller
     public function register(RegisterRequest $request): JsonResponse
     {
         return successResponse([
-            'access_token' => $this->authService->register($request->name, $request->email, $request->phone, $request->password),
+            ...$this->authService->register($request->name, $request->email, $request->phone, $request->password),
             'token_type' => 'Bearer',
         ]);
     }

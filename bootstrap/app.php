@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Middleware\CacheResponse;
 use App\Http\Middleware\ForceJsonResponse;
+use App\Http\Middleware\PreventDuplicateOrders;
 use App\Http\Middleware\ReplaceCdnUrl;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
@@ -24,6 +25,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'cache.response' => CacheResponse::class,
+            'prevent.duplicate.orders' => PreventDuplicateOrders::class,
         ]);
 
         // Force JSON response for all /api/* routes

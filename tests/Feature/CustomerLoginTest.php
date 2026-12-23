@@ -9,10 +9,13 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\BuildsRefreshTokenSchema;
 use Tests\TestCase;
 
 class CustomerLoginTest extends TestCase
 {
+    use BuildsRefreshTokenSchema;
+
     private const string PASSWORD = 'secret-password';
 
     protected function setUp(): void
@@ -47,6 +50,8 @@ class CustomerLoginTest extends TestCase
             $table->timestamp('expires_at')->nullable();
             $table->timestamps();
         });
+
+        $this->buildRefreshTokenSchema();
     }
 
     public function test_a_customer_can_log_in_with_their_email(): void

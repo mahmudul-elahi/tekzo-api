@@ -22,16 +22,18 @@ class CustomerAuthService
     public function __construct(
         private readonly ContactRepository $contacts,
         private readonly VerificationCodeRepository $codes,
+        private readonly CustomerTokenService $tokens,
     ) {}
 
     /**
-     * Check the credentials, record the login, and issue a Sanctum token.
+     * Check the credentials, record the login, and issue the customer's tokens.
      *
      * @param  string  $login  an email address, or a mobile number in +8801XXXXXXXXX form
+     * @return array{access_token: string, refresh_token: string, expires_in: int}
      *
      * @throws ValidationException when no registered customer matches the login and password
      */
-    public function login(string $login, string $password): string
+    public function login(string $login, string $password): array
     {
         $customer = $this->contacts->findRegisteredByEmailOrPhone($login)
             ->first(fn (Contact $candidate): bool => Hash::check($password, $candidate->password));
@@ -46,13 +48,15 @@ class CustomerAuthService
             'last_login_at' => now(),
         ]);
 
-        return $customer->createToken("customer-{$customer->id}-token")->plainTextToken;
+        return $this->tokens->issue($customer);
     }
 
     /**
-     * Create an active consumer account and issue a Sanctum token.
+     * Create an active consumer account and issue the customer's tokens.
+     *
+     * @return array{access_token: string, refresh_token: string, expires_in: int}
      */
-    public function register(string $name, string $email, string $phone, string $password): string
+    public function register(string $name, string $email, string $phone, string $password): array
     {
         $customer = $this->contacts->create([
             'name' => $name,
@@ -64,7 +68,7 @@ class CustomerAuthService
             'online' => 1,
         ]);
 
-        return $customer->createToken("customer-{$customer->id}-token")->plainTextToken;
+        return $this->tokens->issue($customer);
     }
 
     /**
@@ -139,7 +143,7 @@ class CustomerAuthService
             $contact->password = Hash::make($password);
             $contact->save();
 
-            $contact->tokens()->delete();
+            $this->tokens->cancelAll($contact);
 
             $verification->delete();
             Cache::forget("otp_fail:{$email}");

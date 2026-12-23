@@ -20,6 +20,7 @@ class ProfileService
     public function __construct(
         private readonly VerificationCodeRepository $codes,
         private readonly PhoneOtpService $phoneOtp,
+        private readonly CustomerTokenService $tokens,
     ) {}
 
     public function withEliteDetails(Contact $customer): Contact
@@ -167,12 +168,11 @@ class ProfileService
             'password' => Hash::make($password),
         ]);
 
-        $currentTokenId = $customer->currentAccessToken()?->id;
-        $customer->tokens()->when($currentTokenId, fn ($q) => $q->where('id', '!=', $currentTokenId))->delete();
+        $this->tokens->cancelOthers($customer);
     }
 
     public function logout(Contact $customer): void
     {
-        $customer->currentAccessToken()->delete();
+        $this->tokens->cancelCurrent($customer);
     }
 }

@@ -10,6 +10,7 @@ use App\Models\Contact\Contact;
 use App\Models\Contact\ContactSocialAccount;
 use App\Repositories\Customer\ContactRepository;
 use App\Repositories\Customer\SocialAccountRepository;
+use App\Services\Customer\CustomerTokenService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -23,21 +24,23 @@ class SocialAuthService
         private readonly SocialTokenVerifier $verifier,
         private readonly SocialAccountRepository $accounts,
         private readonly ContactRepository $contacts,
+        private readonly CustomerTokenService $tokens,
     ) {}
 
     /**
-     * Log in with a provider token, and return a Sanctum token.
+     * Log in with a provider token, and return the customer's tokens.
      *
      * A provider account that is already connected logs in its customer. Otherwise it is
      * connected to the registered customer with the same email, but only when the provider
      * confirmed that email; a new customer is created when no one has it.
      *
      * @param  string|null  $name  the name the app collected, for Apple, which sends it only once
+     * @return array{access_token: string, refresh_token: string, expires_in: int}
      *
      * @throws GeneralException when the token cannot be verified, or the email belongs to a
      *                          customer but the provider did not confirm it
      */
-    public function login(SocialProvider $provider, string $token, ?string $name = null): string
+    public function login(SocialProvider $provider, string $token, ?string $name = null): array
     {
         $identity = $this->verifier->verify($provider, $token);
 
@@ -65,7 +68,7 @@ class SocialAuthService
 
         $customer->update(['last_login_at' => now()]);
 
-        return $customer->createToken("customer-{$customer->id}-token")->plainTextToken;
+        return $this->tokens->issue($customer);
     }
 
     /**

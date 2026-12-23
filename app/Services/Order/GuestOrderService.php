@@ -45,6 +45,7 @@ class GuestOrderService
         private readonly CouponRepository $coupons,
         private readonly CouponService $couponService,
         private readonly CustomerOrderService $customerOrders,
+        private readonly OrderAttemptService $attempts,
     ) {}
 
     /**
@@ -124,6 +125,7 @@ class GuestOrderService
                         'customer_name' => $input['full_name'],
                     ]),
                 ]);
+                $this->attempts->link($order);
 
                 $this->orderLists->insert(array_map(fn ($item) => array_merge($item, ['order_id' => $order->id]), $cartItems));
 

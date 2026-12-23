@@ -160,6 +160,19 @@ class CheckoutDeliveryTest extends TestCase
         $this->assertSame(0, Order::count());
     }
 
+    public function test_a_checkout_sent_again_returns_the_same_order_although_the_cart_is_empty_by_then(): void
+    {
+        (require database_path('migrations/2026_12_24_080000_create_order_attempts_table.php'))->up();
+        $body = ['payment_method' => 'cod', 'shipping_address_id' => $this->createAddress()->id];
+
+        $first = $this->withHeader('Idempotency-Key', 'one-checkout')->postJson(self::URL, $body)->assertOk();
+        $this->assertDatabaseEmpty('cart_items');
+        $second = $this->withHeader('Idempotency-Key', 'one-checkout')->postJson(self::URL, $body)->assertOk();
+
+        $this->assertSame($first->json(), $second->json());
+        $this->assertSame(1, Order::count());
+    }
+
     /**
      * @param  array<string, mixed>  $attributes
      */

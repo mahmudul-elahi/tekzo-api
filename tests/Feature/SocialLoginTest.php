@@ -13,10 +13,13 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Laravel\Sanctum\Sanctum;
+use Tests\Concerns\BuildsRefreshTokenSchema;
 use Tests\TestCase;
 
 class SocialLoginTest extends TestCase
 {
+    use BuildsRefreshTokenSchema;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -57,6 +60,8 @@ class SocialLoginTest extends TestCase
             $table->timestamp('expires_at')->nullable();
             $table->timestamps();
         });
+
+        $this->buildRefreshTokenSchema();
     }
 
     public function test_a_new_person_gets_an_account_when_they_first_log_in(): void

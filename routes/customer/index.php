@@ -92,7 +92,7 @@ Route::group(['prefix' => 'v1/customer', 'as' => 'customer.', 'middleware' => ['
     $router->post('sell-device-requests/upload-image', [SellDeviceRequestController::class, 'uploadImage']);
     $router->apiResource('sell-device-requests', SellDeviceRequestController::class);
 
-    $router->post('checkouts', [CheckoutController::class, 'checkout']);
+    $router->post('checkouts', [CheckoutController::class, 'checkout'])->middleware('prevent.duplicate.orders');
     $router->get('delivered-products', [CustomerReviewController::class, 'deliveredProduct']);
     $router->get('delivered-products/{orderListId}', [CustomerReviewController::class, 'deliveredProductDetail']);
     $router->get('reviews', [CustomerReviewController::class, 'index']);
@@ -104,7 +104,7 @@ Route::group(['prefix' => 'v1/customer', 'as' => 'customer.', 'middleware' => ['
 Route::group(['prefix' => 'v1/customer', 'as' => 'customer.'], function (Router $router) {
 
     $router->post('gust-check-coupon', [BuyNowController::class, 'checkCoupon']);
-    $router->post('gust-buy-now', [BuyNowController::class, 'gustBuyNow'])->middleware('throttle:public-write');
+    $router->post('gust-buy-now', [BuyNowController::class, 'gustBuyNow'])->middleware(['throttle:public-write', 'prevent.duplicate.orders']);
     $router->post('gust-repay', [BuyNowController::class, 'gustRepay'])->middleware('throttle:public-write');
     $router->post('success', [BuyNowController::class, 'success']);
     $router->post('cancel', [BuyNowController::class, 'cancel']);

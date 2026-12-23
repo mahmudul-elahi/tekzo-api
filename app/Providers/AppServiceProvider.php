@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Services\Order\OrderAttemptService;
 use App\Support\InternalApiToken;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
@@ -17,7 +18,7 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        //
+        $this->app->scoped(OrderAttemptService::class);
     }
 
     public function boot(): void
@@ -35,6 +36,10 @@ class AppServiceProvider extends ServiceProvider
 
             return Limit::perMinute(5)->by(InternalApiToken::clientIp($request).'|'.$login);
         });
+
+        // Per token as well as per IP, because many mobile customers share one public IP.
+        RateLimiter::for('token-refresh', fn (Request $request) => Limit::perMinute(10)
+            ->by(InternalApiToken::clientIp($request).'|'.hash('sha256', (string) $request->string('refresh_token'))));
 
         // Per number: stops one phone or inbox being flooded with codes. Per
         // visitor IP: looser, because many mobile customers share one public IP.

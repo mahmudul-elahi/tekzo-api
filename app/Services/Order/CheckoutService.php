@@ -29,6 +29,7 @@ class CheckoutService
         private readonly OrderRepository $orders,
         private readonly OrderListRepository $orderLists,
         private readonly CouponRepository $coupons,
+        private readonly OrderAttemptService $attempts,
     ) {}
 
     /**
@@ -83,6 +84,7 @@ class CheckoutService
                     'payment_status' => OnlinePaymentStatusEnum::Pending->value,
                     'status' => StatusEnum::Pending->value,
                 ]);
+                $this->attempts->link($order);
 
                 foreach ($cart->cartItems as $item) {
                     $unitPrice = (float) ($item->unit_price ?? 0);
