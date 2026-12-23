@@ -45,7 +45,8 @@ class PreOwnedResourceCollection extends ResourceCollection
                     ],
                     'category' => $data?->category,
                     'brand' => $data?->brand,
-
+                    // Latest change to any of the product's pre-owned units, not to the product itself.
+                    'updated_at' => $data->units_updated_at,
                 ];
             }),
             'brands' => $this->preOwnedBrand(),

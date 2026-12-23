@@ -396,6 +396,17 @@ class ProductListingFilterTest extends TestCase
         }
     }
 
+    public function test_used_devices_return_the_latest_change_of_any_unit(): void
+    {
+        $this->usedDevices();
+        DB::table('pre_owneds')->where('product_id', 1)->update(['updated_at' => '2026-12-01 10:00:00']);
+        DB::table('pre_owneds')->where('product_id', 1)->where('is_sold', 1)->update(['updated_at' => '2026-12-20 08:30:00']);
+
+        $cards = collect($this->getJson('/api/v1/pre-owneds')->assertOk()->json('data.pre_owneds'))->keyBy('id');
+
+        $this->assertSame('2026-12-20T08:30:00.000000Z', $cards[1]['updated_at']);
+    }
+
     private function usedDevices(): void
     {
         DB::table('pre_owneds')->insert([

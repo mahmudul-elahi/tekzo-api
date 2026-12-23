@@ -27,6 +27,7 @@ class OfferResourceCollection extends ResourceCollection
                 'banner' => $data->banner,
                 'start_at' => $data->start_at,
                 'end_at' => $data->end_at,
+                'updated_at' => $data->updated_at,
             ]),
             'seoData' => $this->getPageWithSeo('offer'),
             'pagination' => [

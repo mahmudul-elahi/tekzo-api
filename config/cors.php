@@ -9,6 +9,8 @@ return [
 
     'allowed_origins' => [
         'http://localhost:3000',
+        'http://localhost:3001',
+        'http://localhost:3100',
         'https://salamatinnovation.com',
         'https://www.salamatinnovation.com',
         'https://tekzo.com.bd',

@@ -898,6 +898,8 @@ class ProductRepository extends BaseRepository
             ->withCount(['preOwned as total_pre_owned' => $available])
             ->withMax(['preOwned as available_max_price' => $available], 'price')
             ->withMax('preOwned', 'price')
+            ->withMax('preOwned as units_updated_at', 'updated_at')
+            ->withCasts(['units_updated_at' => 'datetime'])
             ->with(['preOwned' => $cardUnitFirst, 'category:id,name,slug', 'brand:id,name,slug'])
             ->when($sortBy !== 'newest', fn ($query) => $query->orderByRaw('CASE WHEN total_pre_owned > 0 THEN 0 ELSE 1 END'))
             ->when($isPriceSort, fn ($query) => $query->orderBy($cardPrice(), $sortBy === 'price_asc' ? 'asc' : 'desc')->orderBy('id'))

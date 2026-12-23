@@ -30,6 +30,7 @@ class OutletResource extends JsonResource
             'opens' => $this->opens,
             'closes' => $this->closes,
             'close_day' => $this->close_day,
+            'updated_at' => $this->updated_at,
         ];
     }
 }
