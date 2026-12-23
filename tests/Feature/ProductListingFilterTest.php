@@ -117,6 +117,64 @@ class ProductListingFilterTest extends TestCase
         $this->assertEquals(40000, $response->json('data.data.0.final_price'));
     }
 
+    public function test_flash_sale_shows_the_products_of_every_offer_on_the_slider(): void
+    {
+        $this->sliderOffer(1, [2 => 50, 4 => 10], ['end_at' => now()->addDays(5)]);
+        $this->sliderOffer(2, [3 => 20], ['end_at' => now()->addDays(3)]);
+        $this->sliderOffer(3, [1 => 20], ['show_on_slider' => 0]);
+
+        $response = $this->getJson('/api/v1/flash-sales')->assertOk();
+
+        $this->assertSame([2, 3, 4], $response->json('data.products.*.id'));
+        $this->assertEquals([50000, 4000, 3600], $response->json('data.products.*.final_price'));
+        $this->assertSame(2, $response->json('data.offer.id'), 'the countdown uses the offer that ends first');
+    }
+
+    public function test_flash_sale_filters_and_sorts_by_the_price_of_the_slider_offers(): void
+    {
+        $this->sliderOffer(1, [2 => 50, 4 => 10]);
+        $this->sliderOffer(2, [3 => 20]);
+        $this->sliderOffer(3, [4 => 90], ['show_on_slider' => 0]);
+
+        $this->assertSame([4, 3], $this->getJson('/api/v1/flash-sales?sort_by=price_asc&max_price=4000')->assertOk()->json('data.products.*.id'));
+    }
+
+    /**
+     * @param  array<string, mixed>  $offer
+     */
+    #[DataProvider('offersNotRunning')]
+    public function test_flash_sale_skips_ticked_offers_that_are_not_running(array $offer): void
+    {
+        $this->sliderOffer(1, [2 => 50]);
+        $this->sliderOffer(2, [3 => 20], $offer);
+
+        $response = $this->getJson('/api/v1/flash-sales')->assertOk();
+
+        $this->assertSame([2], $response->json('data.products.*.id'));
+        $this->assertSame(1, $response->json('data.offer.id'));
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>}>
+     */
+    public static function offersNotRunning(): array
+    {
+        return [
+            'inactive' => [['is_active' => 0]],
+            'ended' => [['end_at' => '2020-01-01 00:00:00']],
+            'not started' => [['start_at' => '2099-01-01 00:00:00', 'end_at' => '2099-02-01 00:00:00']],
+        ];
+    }
+
+    public function test_flash_sale_is_empty_when_no_offer_is_on_the_slider(): void
+    {
+        $this->sliderOffer(1, [2 => 50], ['show_on_slider' => 0]);
+
+        $this->getJson('/api/v1/flash-sales')->assertOk()
+            ->assertJsonPath('data.products', [])
+            ->assertJsonPath('data.offer', null);
+    }
+
     /**
      * @param  array<string, mixed>  $query
      * @param  array<int, int>  $expectedIds
@@ -320,6 +378,24 @@ class ProductListingFilterTest extends TestCase
         config(['scout.driver' => 'fake']);
     }
 
+    /**
+     * @param  array<int, int>  $discounts  percent off per product id
+     * @param  array<string, mixed>  $overrides
+     */
+    private function sliderOffer(int $id, array $discounts, array $overrides = []): void
+    {
+        DB::table('offers')->insert([
+            'id' => $id, 'is_active' => 1, 'show_on_slider' => 1,
+            'start_at' => now()->subDays(2), 'end_at' => now()->addDays(2), ...$overrides,
+        ]);
+
+        foreach ($discounts as $productId => $percent) {
+            DB::table('offer_products')->insert([
+                'offer_id' => $id, 'product_id' => $productId, 'discount_type' => 'percentage', 'discount_amount' => $percent,
+            ]);
+        }
+    }
+
     private function usedDevices(): void
     {
         DB::table('pre_owneds')->insert([
@@ -458,7 +534,11 @@ class ProductListingFilterTest extends TestCase
 
         Schema::create('offers', function (Blueprint $table) {
             $table->id();
+            $table->string('title')->nullable();
+            $table->string('slug')->nullable();
+            $table->string('banner')->nullable();
             $table->boolean('is_active');
+            $table->boolean('show_on_slider')->default(false);
             $table->dateTime('start_at');
             $table->dateTime('end_at');
             $table->timestamps();

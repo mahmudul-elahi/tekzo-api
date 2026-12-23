@@ -78,22 +78,24 @@ class HomeService
     }
 
     /**
-     * The latest active flash sale and its products, or null when there is none.
+     * The products of every offer on the flash sale slider, or null when there is none. "offer"
+     * is the one that ends first: the website counts down to it, so it never promises a deal
+     * for longer than the deal runs.
      *
      * @param  array{search: mixed, brand: mixed, category: mixed, stock: mixed, min_price: mixed, max_price: mixed, sort_by: mixed}  $filters
      * @return array{offer: Offer, products: Collection<int, Product>}|null
      */
     public function currentFlashSale(array $filters): ?array
     {
-        $offer = $this->offers->latestActiveFlashSale();
+        $offers = $this->offers->runningOnSlider();
 
-        if (! $offer instanceof Offer) {
+        if ($offers->isEmpty()) {
             return null;
         }
 
         return [
-            'offer' => $offer,
-            'products' => $this->products->activeInOffer($offer->id, $filters),
+            'offer' => $offers->first(),
+            'products' => $this->products->activeInOffers($offers->modelKeys(), $filters),
         ];
     }
 

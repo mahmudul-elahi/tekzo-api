@@ -4,7 +4,9 @@ namespace App\Repositories\Offer;
 
 use App\Models\Offer\Offer;
 use App\Repositories\BaseRepository;
+use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Collection;
 
 class OfferRepository extends BaseRepository
 {
@@ -30,12 +32,22 @@ class OfferRepository extends BaseRepository
             ->first();
     }
 
-    public function latestActiveFlashSale(): ?Offer
+    /**
+     * The running offers ticked "Show on Slider" in the POS, the one that ends first on top.
+     *
+     * @return Collection<int, Offer>
+     */
+    public function runningOnSlider(): Collection
     {
+        $now = Carbon::now('Asia/Dhaka')->format('Y-m-d H:i:s');
+
         return $this->query()
             ->where('is_active', 1)
-            ->where('type', 'flash_sale')
-            ->latest()
-            ->first();
+            ->where('show_on_slider', 1)
+            ->where('start_at', '<=', $now)
+            ->where('end_at', '>=', $now)
+            ->orderBy('end_at')
+            ->orderByDesc('id')
+            ->get();
     }
 }

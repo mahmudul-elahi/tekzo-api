@@ -3067,7 +3067,7 @@ parameters:
 			path: app/Repositories/Offer/OfferRepository.php
 
 		-
-			message: '#^Method App\\Repositories\\Offer\\OfferRepository\:\:latestActiveFlashSale\(\) should return App\\Models\\Offer\\Offer\|null but returns Illuminate\\Database\\Eloquent\\Model\|null\.$#'
+			message: '#^Method App\\Repositories\\Offer\\OfferRepository\:\:runningOnSlider\(\) should return Illuminate\\Database\\Eloquent\\Collection\<int, App\\Models\\Offer\\Offer\> but returns Illuminate\\Database\\Eloquent\\Collection\<int, Illuminate\\Database\\Eloquent\\Model\>\.$#'
 			identifier: return.type
 			count: 1
 			path: app/Repositories/Offer/OfferRepository.php

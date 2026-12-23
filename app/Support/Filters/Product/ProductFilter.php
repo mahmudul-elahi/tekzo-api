@@ -15,9 +15,9 @@ class ProductFilter
 
     /**
      * @param  array<string, mixed>  $filters  "search_ids" are products the search index found for "search"
-     * @param  int|null  $offerId  price products by this offer only (flash sale)
+     * @param  array<int, int>|null  $offerIds  price products by these offers only (flash sale)
      */
-    public function __construct(protected array $filters, private readonly ?int $offerId = null) {}
+    public function __construct(protected array $filters, private readonly ?array $offerIds = null) {}
 
     public function apply(Builder $query): Builder
     {
@@ -84,11 +84,11 @@ class ProductFilter
         $maxPrice = $this->filters['max_price'] ?? null;
 
         if (is_numeric($minPrice)) {
-            $query->where(ProductDisplayPrice::query($this->offerId), '>=', ProductDisplayPrice::literal($minPrice));
+            $query->where(ProductDisplayPrice::query($this->offerIds), '>=', ProductDisplayPrice::literal($minPrice));
         }
 
         if (is_numeric($maxPrice)) {
-            $query->where(ProductDisplayPrice::query($this->offerId), '<=', ProductDisplayPrice::literal($maxPrice));
+            $query->where(ProductDisplayPrice::query($this->offerIds), '<=', ProductDisplayPrice::literal($maxPrice));
         }
     }
 
@@ -134,7 +134,7 @@ class ProductFilter
             return;
         }
 
-        $query->addSelect(['display_price' => ProductDisplayPrice::query($this->offerId)])
+        $query->addSelect(['display_price' => ProductDisplayPrice::query($this->offerIds)])
             ->orderByRaw('display_price IS NULL ASC')
             ->orderBy('display_price', $sortBy === 'price_asc' ? 'asc' : 'desc');
     }

@@ -27,9 +27,9 @@ class ProductDisplayPrice
     END';
 
     /**
-     * @param  int|null  $offerId  only use the discount of this offer (flash sale cards)
+     * @param  array<int, int>|null  $offerIds  only use the discount of these offers (flash sale cards)
      */
-    public static function query(?int $offerId = null): Builder
+    public static function query(?array $offerIds = null): Builder
     {
         $now = Carbon::now('Asia/Dhaka')->format('Y-m-d H:i:s');
 
@@ -40,7 +40,7 @@ class ProductDisplayPrice
             ->where('offers.is_active', 1)
             ->where('offers.start_at', '<=', $now)
             ->where('offers.end_at', '>=', $now)
-            ->when($offerId !== null, fn (Builder $query) => $query->where('offers.id', $offerId))
+            ->when($offerIds !== null, fn (Builder $query) => $query->whereIn('offers.id', $offerIds))
             ->orderByRaw('CASE WHEN candidate.product_variant_id IS NOT NULL AND candidate.discount_amount > 0 THEN 0 ELSE 1 END')
             ->orderBy('candidate.id')
             ->limit(1);

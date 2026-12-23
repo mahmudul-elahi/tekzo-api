@@ -290,18 +290,19 @@ class ProductRepository extends BaseRepository
     }
 
     /**
-     * Active products in an offer, in-stock first, then by price when a price sort is
+     * Active products in any of the offers, in-stock first, then by price when a price sort is
      * given, then by numbering.
      *
+     * @param  array<int, int>  $offerIds
      * @param  array{search: mixed, brand: mixed, category: mixed, stock: mixed, min_price: mixed, max_price: mixed, sort_by: mixed}  $filters
      * @return Collection<int, Product>
      */
-    public function activeInOffer(int $offerId, array $filters): Collection
+    public function activeInOffers(array $offerIds, array $filters): Collection
     {
         return $this->query()
             ->select('products.*')
-            ->whereHas('offerProduct', function ($query) use ($offerId) {
-                $query->where('offer_id', $offerId);
+            ->whereHas('offerProduct', function ($query) use ($offerIds) {
+                $query->whereIn('offer_id', $offerIds);
             })
             ->where('status', ProductStatus::Active->value)
             ->addSelect([
@@ -310,8 +311,8 @@ class ProductRepository extends BaseRepository
                     ->where('status', '1')
                     ->limit(1),
             ])
-            ->with(['category:id,name,slug', 'brand:id,name,slug,primary_logo', 'offerProduct' => function ($query) use ($offerId) {
-                $query->where('offer_id', $offerId);
+            ->with(['category:id,name,slug', 'brand:id,name,slug,primary_logo', 'offerProduct' => function ($query) use ($offerIds) {
+                $query->whereIn('offer_id', $offerIds);
             }, 'stockVariant' => function ($q) {
                 $q->where('status', '1')
                     ->orderByLowestPrice()
@@ -322,8 +323,8 @@ class ProductRepository extends BaseRepository
             ->withAvg('reviews', 'rating')
             ->when(! $this->isPriceSort($filters['sort_by'] ?? null), fn (Builder $query) => $query->upcomingFirst())
             ->orderByRaw('has_stock DESC')
-            ->tap(function ($query) use ($filters, $offerId) {
-                (new ProductFilter($this->withSearchMatches($filters), $offerId))->apply($query);
+            ->tap(function ($query) use ($filters, $offerIds) {
+                (new ProductFilter($this->withSearchMatches($filters), $offerIds))->apply($query);
             })
             ->orderBy('numbering', 'asc')
             ->orderBy('products.id', 'asc')
