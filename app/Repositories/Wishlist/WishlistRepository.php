@@ -2,6 +2,7 @@
 
 namespace App\Repositories\Wishlist;
 
+use App\Models\Product\Product;
 use App\Models\Wishlist\Wishlist;
 use App\Models\Wishlist\WishlistItem;
 use App\Repositories\BaseRepository;
@@ -14,11 +15,14 @@ class WishlistRepository extends BaseRepository
     }
 
     /**
-     * A customer's wishlist with everything the wishlist page shows.
+     * A customer's wishlist with everything the wishlist page shows, including products
+     * that are no longer sold online.
      */
     public function findForDisplay(mixed $contactId): ?Wishlist
     {
         return $this->query()->with([
+            'items.product' => fn ($q) => $q->withoutGlobalScopes(Product::AVAILABILITY_SCOPES),
+            'items.variant.product' => fn ($q) => $q->withoutGlobalScopes(Product::AVAILABILITY_SCOPES),
             'items.product.brand:id,name',
             'items.product.category:id,name',
             'items.variant.attributeValues.attribute',

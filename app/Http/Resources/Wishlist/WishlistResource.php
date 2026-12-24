@@ -39,10 +39,11 @@ class WishlistResource extends JsonResource
 
     private function manageVariantColorImage($productVariant)
     {
-        $colorAttributeValue = $productVariant->attributeValues->first(fn ($attr) => strtolower($attr->attribute->name) === 'color');
+        $colorAttributeValue = $productVariant->attributeValues->first(fn ($attr) => strtolower((string) $attr->attribute?->name) === 'color');
 
         $featuredImage = $colorAttributeValue
-            ? $productVariant->product->images->where('attribute_value_id', $colorAttributeValue->id)
+            ? $productVariant->product?->images
+                ->where('attribute_value_id', $colorAttributeValue->id)
                 ->where('is_primary', true)
                 ->first()
             : null;

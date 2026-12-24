@@ -53,36 +53,7 @@ class CheckoutDeliveryTest extends TestCase
             $table->timestamps();
         });
 
-        Schema::create('carts', function (Blueprint $table) {
-            $table->id();
-            $table->unsignedBigInteger('contact_id')->nullable();
-            $table->unsignedBigInteger('tenant_id')->nullable();
-            $table->double('total_booking_amount')->default(0);
-            $table->double('sub_total')->default(0);
-            $table->double('grand_total')->default(0);
-            $table->unsignedBigInteger('coupon_id')->nullable();
-            $table->double('coupon_discount')->default(0);
-            $table->timestamps();
-        });
-
-        Schema::create('cart_items', function (Blueprint $table) {
-            $table->id();
-            $table->unsignedBigInteger('cart_id');
-            $table->boolean('is_select')->default(true);
-            $table->unsignedBigInteger('product_id')->nullable();
-            $table->unsignedBigInteger('product_variant_id')->nullable();
-            $table->unsignedBigInteger('pre_owned_id')->nullable();
-            $table->unsignedBigInteger('gift_product_variant_id')->nullable();
-            $table->unsignedBigInteger('product_care_id')->nullable();
-            $table->unsignedBigInteger('pre_owned_care_id')->nullable();
-            $table->json('attributes')->nullable();
-            $table->double('booking_amount')->default(0);
-            $table->double('unit_price')->default(0);
-            $table->unsignedInteger('quantity')->default(1);
-            $table->string('discount_type')->nullable();
-            $table->double('discount_amount')->default(0);
-            $table->timestamps();
-        });
+        $this->buildCartSchema();
 
         Queue::fake([OrderConfirmJob::class]);
 
@@ -171,6 +142,18 @@ class CheckoutDeliveryTest extends TestCase
 
         $this->assertSame($first->json(), $second->json());
         $this->assertSame(1, Order::count());
+    }
+
+    public function test_a_product_switched_off_for_online_sale_cannot_be_ordered(): void
+    {
+        DB::table('products')->update(['is_ecommerce' => false]);
+
+        $this->postJson(self::URL, ['payment_method' => 'cod', 'shipping_address_id' => $this->createAddress()->id])
+            ->assertBadRequest()
+            ->assertJsonPath('message', 'Test Phone is no longer available. Please remove it from your cart and try again.');
+
+        $this->assertSame(0, Order::count());
+        $this->assertDatabaseCount('cart_items', 1);
     }
 
     /**

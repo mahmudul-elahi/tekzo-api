@@ -10,6 +10,7 @@ use App\Services\Seo\PageSeoService;
 use App\Services\Shop\ShopService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\Paginator;
 
 class ShopController extends Controller
 {
@@ -31,7 +32,7 @@ class ShopController extends Controller
                 'sort_by' => $request->input('sort_by'),
             ],
             clampPerPage($request->input('per_page'), 12, 48),
-            $request->input('page', 1),
+            Paginator::resolveCurrentPage(),
         );
 
         return successResponse([

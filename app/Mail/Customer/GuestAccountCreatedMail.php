@@ -19,6 +19,12 @@ class GuestAccountCreatedMail extends Mailable implements ShouldQueue
 {
     use Queueable, SerializesModels;
 
+    /** Spread over about four hours, so a mail server or DNS outage doesn't lose the password. */
+    public int $tries = 6;
+
+    /** @var list<int> */
+    public array $backoff = [60, 300, 900, 3600, 10800];
+
     public function __construct(
         public readonly string $customerName,
         public readonly string $loginEmail,

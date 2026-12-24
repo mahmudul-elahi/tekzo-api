@@ -4,6 +4,7 @@ namespace App\Repositories\Cart;
 
 use App\Models\Cart\Cart;
 use App\Models\Cart\CartItem;
+use App\Models\Product\Product;
 use App\Repositories\BaseRepository;
 use Illuminate\Support\Collection;
 
@@ -15,12 +16,15 @@ class CartRepository extends BaseRepository
     }
 
     /**
-     * A customer's cart with everything the cart page shows.
+     * A customer's cart with everything the cart page shows. Products that are no longer sold
+     * online keep their name and picture, so the customer can see what to remove.
      */
     public function findForDisplay(mixed $contactId): ?Cart
     {
         return $this->query()
             ->with([
+                'cartItems.product' => fn ($q) => $q->withoutGlobalScopes(Product::AVAILABILITY_SCOPES),
+                'cartItems.variant.product' => fn ($q) => $q->withoutGlobalScopes(Product::AVAILABILITY_SCOPES),
                 'cartItems.product.brand:id,name',
                 'cartItems.product.category:id,name',
                 'cartItems.variant.attributeValues.attribute',
@@ -31,7 +35,10 @@ class CartRepository extends BaseRepository
                         ['giftProductVariant' => function ($q) {
                             $q->with([
                                 'productVariant' => function ($q) {
-                                    $q->with('product:id,product_name,product_image,sku', 'attributeValues.attribute');
+                                    $q->with([
+                                        'product' => fn ($q) => $q->withoutGlobalScopes(Product::AVAILABILITY_SCOPES)->select('id', 'product_name', 'product_image', 'sku'),
+                                        'attributeValues.attribute',
+                                    ]);
                                 },
                             ]);
                         }, 'productCare' => function ($q) {

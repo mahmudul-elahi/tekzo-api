@@ -67,8 +67,8 @@ class CartResource extends JsonResource
 
         return [
             'id' => $giftProductVariant->id,
-            'product_name' => $giftProductVariant->productVariant->product->product_name,
-            'product_image' => $giftProductVariant->productVariant->product->product_image,
+            'product_name' => $giftProductVariant->productVariant->product?->product_name,
+            'product_image' => $giftProductVariant->productVariant->product?->product_image,
             'variants' => $giftProductVariant->productVariant ? $this->manageVariant($giftProductVariant->productVariant) : [],
         ];
     }
@@ -84,10 +84,11 @@ class CartResource extends JsonResource
 
     private function manageVariantColorImage($productVariant)
     {
-        $colorAttributeValue = $productVariant->attributeValues->first(fn ($attr) => strtolower($attr->attribute->name) === 'color');
+        $colorAttributeValue = $productVariant->attributeValues->first(fn ($attr) => strtolower((string) $attr->attribute?->name) === 'color');
 
         $featuredImage = $colorAttributeValue
-            ? $productVariant->product->images->where('attribute_value_id', $colorAttributeValue->id)
+            ? $productVariant->product?->images
+                ->where('attribute_value_id', $colorAttributeValue->id)
                 ->where('is_primary', true)
                 ->first()
             : null;

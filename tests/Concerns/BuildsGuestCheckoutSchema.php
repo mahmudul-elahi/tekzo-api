@@ -207,6 +207,43 @@ trait BuildsGuestCheckoutSchema
     }
 
     /**
+     * A signed-in customer's cart.
+     */
+    protected function buildCartSchema(): void
+    {
+        Schema::create('carts', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('contact_id')->nullable();
+            $table->unsignedBigInteger('tenant_id')->nullable();
+            $table->double('total_booking_amount')->default(0);
+            $table->double('sub_total')->default(0);
+            $table->double('grand_total')->default(0);
+            $table->unsignedBigInteger('coupon_id')->nullable();
+            $table->double('coupon_discount')->default(0);
+            $table->timestamps();
+        });
+
+        Schema::create('cart_items', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('cart_id');
+            $table->boolean('is_select')->default(true);
+            $table->unsignedBigInteger('product_id')->nullable();
+            $table->unsignedBigInteger('product_variant_id')->nullable();
+            $table->unsignedBigInteger('pre_owned_id')->nullable();
+            $table->unsignedBigInteger('gift_product_variant_id')->nullable();
+            $table->unsignedBigInteger('product_care_id')->nullable();
+            $table->unsignedBigInteger('pre_owned_care_id')->nullable();
+            $table->json('attributes')->nullable();
+            $table->double('booking_amount')->default(0);
+            $table->double('unit_price')->default(0);
+            $table->unsignedInteger('quantity')->default(1);
+            $table->string('discount_type')->nullable();
+            $table->double('discount_amount')->default(0);
+            $table->timestamps();
+        });
+    }
+
+    /**
      * A product with one in-stock variant at this price (and optional percent discount) in Dhaka's catalogue.
      *
      * @return array{product_id: int, variant_id: int}

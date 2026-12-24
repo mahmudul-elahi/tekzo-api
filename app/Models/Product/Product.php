@@ -23,11 +23,18 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOneThrough;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Laravel\Scout\Searchable;
 
 class Product extends Model
 {
     use Searchable, SoftDeletes;
+
+    /**
+     * The scopes that leave out products switched off for online sale or deleted. Drop them
+     * where a list already holds such a product (cart, wishlist).
+     */
+    public const array AVAILABILITY_SCOPES = ['isEcommerce', SoftDeletingScope::class];
 
     public $casts = [
         'has_official_warranty' => 'boolean',

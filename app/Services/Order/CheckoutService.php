@@ -7,6 +7,7 @@ use App\Enums\StatusEnum;
 use App\Exceptions\GeneralException;
 use App\Models\Cart\Cart;
 use App\Models\Order\Order;
+use App\Models\Product\Product;
 use App\Repositories\Address\CustomerAddressRepository;
 use App\Repositories\Cart\CartRepository;
 use App\Repositories\Coupon\CouponRepository;
@@ -41,7 +42,7 @@ class CheckoutService
      *
      * @param  array{name: string, phone: string}|null  $recipient
      *
-     * @throws GeneralException when the order can't be created
+     * @throws GeneralException when the cart holds a product that is no longer sold online, or the order can't be created
      * @throws Throwable
      */
     public function placeOrder(mixed $customerId, mixed $shippingAddressId, string $paymentMethod, mixed $bookingAmountOnly, ?array $recipient = null): ?Order
@@ -51,6 +52,8 @@ class CheckoutService
         if (! $cart instanceof Cart || $cart->cartItems->isEmpty()) {
             return null;
         }
+
+        $this->ensureSoldOnline($cart);
 
         $this->cartService->recalculate($cart);
         $cart->refresh()->load(['cartItems.product', 'cartItems.preOwned', 'coupon']);
@@ -126,5 +129,26 @@ class CheckoutService
             }
             throw new GeneralException($e->getMessage(), 500, $e);
         }
+    }
+
+    /**
+     * The product relation leaves out products that are switched off for online sale or deleted.
+     *
+     * @throws GeneralException
+     */
+    private function ensureSoldOnline(Cart $cart): void
+    {
+        $item = $cart->cartItems->first(fn ($item) => $item->getRelationValue('product') === null);
+
+        if ($item === null) {
+            return;
+        }
+
+        $name = Product::query()
+            ->withoutGlobalScopes(Product::AVAILABILITY_SCOPES)
+            ->whereKey($item->getAttribute('product_id'))
+            ->value('product_name') ?? 'A product in your cart';
+
+        throw new GeneralException("{$name} is no longer available. Please remove it from your cart and try again.", 400);
     }
 }

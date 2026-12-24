@@ -15,9 +15,10 @@ class OrderConfirmJob implements ShouldQueue
 {
     use Queueable;
 
-    public int $tries = 3;
+    /** Spread over about four hours, so a mail server or DNS outage doesn't lose the email. */
+    public int $tries = 6;
 
-    public array $backoff = [60, 300, 600];
+    public array $backoff = [60, 300, 900, 3600, 10800];
 
     /**
      * Create a new job instance.
