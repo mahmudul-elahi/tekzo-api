@@ -17,5 +17,6 @@ Schedule::command('sanctum:prune-expired --hours=24')->daily();
 Schedule::command('model:prune', ['--model' => [OrderAttempt::class, CustomerRefreshToken::class]])->daily();
 Schedule::command('app:report-refunded-orders')->hourly()->withoutOverlapping();
 
-// Products saved outside this app reach the search index without the words ProductSearchVocabulary adds
+// Products are saved in the POS: new ones are found within a minute, renamed categories and brands within 30
+Schedule::command('app:index-changed-products')->everyMinute()->withoutOverlapping(5);
 Schedule::command('scout:import', [Product::class])->everyThirtyMinutes()->withoutOverlapping();

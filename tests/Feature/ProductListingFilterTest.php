@@ -211,7 +211,7 @@ class ProductListingFilterTest extends TestCase
         DB::table('products')->where('id', 1)->update(['status' => 0]);
         $this->searchIndexReturns([3, 1, 5, 2, 999]);
 
-        $this->assertSame([3, 5, 2], $this->getJson('/api/v1/search-products?query=any')->assertOk()->json('data.*.id'));
+        $this->assertSame([3, 5, 2], $this->getJson('/api/v1/search-products?query=any')->assertSuccessful()->json('data.*.id'));
     }
 
     public function test_search_lists_matching_phones_before_other_matches(): void
@@ -221,14 +221,14 @@ class ProductListingFilterTest extends TestCase
         app(EngineManager::class)->extend('fake', fn () => $engine);
         config(['scout.driver' => 'fake']);
 
-        $this->assertSame([2, 1, 3, 5], $this->getJson('/api/v1/search-products?query=samsung')->assertOk()->json('data.*.id'));
+        $this->assertSame([2, 1, 3, 5], $this->getJson('/api/v1/search-products?query=samsung')->assertSuccessful()->json('data.*.id'));
     }
 
     public function test_power_search_does_not_put_phones_first(): void
     {
         $this->searchIndexAnswers(fn (string $query, array $options): array => is_array($options['filter'] ?? null) ? [1] : [4, 1]);
 
-        $this->assertSame([4, 1], $this->getJson('/api/v1/search-products?query=Power')->assertOk()->json('data.*.id'));
+        $this->assertSame([4, 1], $this->getJson('/api/v1/search-products?query=Power')->assertSuccessful()->json('data.*.id'));
     }
 
     public function test_search_lists_products_only_described_that_way_last(): void
@@ -239,7 +239,7 @@ class ProductListingFilterTest extends TestCase
             default => [1, 2, 5],
         });
 
-        $this->assertSame([5, 2, 1], $this->getJson('/api/v1/search-products?query=laptop')->assertOk()->json('data.*.id'));
+        $this->assertSame([5, 2, 1], $this->getJson('/api/v1/search-products?query=laptop')->assertSuccessful()->json('data.*.id'));
         $this->assertNotContains(1, $this->shopSearchIds('laptop'));
     }
 
@@ -247,7 +247,7 @@ class ProductListingFilterTest extends TestCase
     {
         $this->searchIndexReturns([1]);
 
-        $product = $this->getJson('/api/v1/search-products?query=imac')->assertOk()->json('data.0');
+        $product = $this->getJson('/api/v1/search-products?query=imac')->assertSuccessful()->json('data.0');
 
         $this->assertSame(['id', 'name', 'slug'], array_keys($product['category']));
         $this->assertSame(['id', 'name', 'slug', 'primary_logo'], array_keys($product['brand']));
@@ -259,6 +259,37 @@ class ProductListingFilterTest extends TestCase
 
         $this->getJson('/api/v1/search?query=nothing')->assertOk()->assertJsonPath('data.pagination.total', 0);
         $this->getJson('/api/v1/search?query=')->assertOk()->assertJsonPath('data.products', []);
+    }
+
+    public function test_suggestions_are_sent_with_a_status_the_website_does_not_keep(): void
+    {
+        $this->searchIndexReturns([1]);
+        DB::table('products')->where('id', 1)->update(['status' => 0]);
+        $this->getJson('/api/v1/search-products?query=imac')->assertStatus(203)->assertExactJson(['data' => []]);
+
+        DB::table('products')->where('id', 1)->update(['status' => 1]);
+        $this->getJson('/api/v1/search-products?query=imac')->assertStatus(203)->assertJsonPath('data.0.id', 1);
+    }
+
+    public function test_recently_saved_products_are_added_to_the_search_index(): void
+    {
+        DB::table('products')->update(['updated_at' => now()->subHour()]);
+        DB::table('products')->whereIn('id', [2, 3, 4])->update(['updated_at' => now()->subMinute()]);
+        DB::table('products')->where('id', 3)->update(['is_ecommerce' => false]);
+        DB::table('products')->where('id', 4)->update(['deleted_at' => now()]);
+
+        $indexed = [];
+        $engine = Mockery::mock(Engine::class);
+        $engine->shouldReceive('update')->andReturnUsing(function ($products) use (&$indexed): void {
+            $indexed = [...$indexed, ...$products->map->toSearchableArray()];
+        });
+        app(EngineManager::class)->extend('fake', fn () => $engine);
+        config(['scout.driver' => 'fake']);
+
+        $this->artisan('app:index-changed-products')->assertSuccessful();
+
+        $this->assertSame([2], array_column($indexed, 'id'));
+        $this->assertSame('Apple', $indexed[0]['brand']);
     }
 
     #[DataProvider('joinedNameSearches')]
@@ -305,7 +336,7 @@ class ProductListingFilterTest extends TestCase
             return $options['matchingStrategy'] === 'last' ? [3, 1] : [];
         });
 
-        $this->assertSame([3, 1], $this->getJson('/api/v1/search-products?query=charger+zzz')->assertOk()->json('data.*.id'));
+        $this->assertSame([3, 1], $this->getJson('/api/v1/search-products?query=charger+zzz')->assertSuccessful()->json('data.*.id'));
         $this->assertSame('all', $strategies[0]);
     }
 

@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Symfony\Component\HttpFoundation\Response;
 
 class HomePageController extends Controller
 {
@@ -140,6 +141,10 @@ class HomePageController extends Controller
         ]);
     }
 
+    /**
+     * Sent as 203 on purpose: the website keeps a 200 answer and shows it again on the next
+     * search, however old it is, so a product just put online was still "not found".
+     */
     public function searchProduct(Request $request): JsonResponse
     {
         $products = $this->searchService->suggestions($request->input('query', ''));
@@ -148,7 +153,7 @@ class HomePageController extends Controller
             return successResponse(['products' => []]);
         }
 
-        return successResponse(SearchProductResource::collection($products));
+        return successResponse(SearchProductResource::collection($products), Response::HTTP_NON_AUTHORITATIVE_INFORMATION);
     }
 
     public function searchProductResult(Request $request): JsonResponse
