@@ -32,6 +32,22 @@ final class ProductSearchText
     private const string TRAILING_WORDS = '/(?<=\S)[\s?.!,]+(?:price|prices|dam|daam|koto|taka|in|bd|bangladesh|dhaka|buy|online|দাম|মূল্য|কত|টাকা|বাংলাদেশ|বাংলাদেশে)[\s?.!]*$/iu';
 
     /**
+     * Words that ask for a used device instead of a new one.
+     */
+    private const string USED_WORDS = '/(?<![\p{L}\p{M}\p{N}])(?:used|pre[\s-]?owned|(?:second|2nd)[\s-]?hand|refurb(?:ished)?|purano|puraton|পুরাতন|পুরানো|ব্যবহৃত|সেকেন্ড\s?হ্যান্ড)(?![\p{L}\p{M}\p{N}])/iu';
+
+    /**
+     * What is left of a search for used devices ("used iphone 13" gives "iphone 13", "used" an
+     * empty string), or null when the search doesn't ask for used ones.
+     */
+    public static function usedDeviceQuery(string $query): ?string
+    {
+        $rest = preg_replace(self::USED_WORDS, ' ', self::clean($query), count: $found);
+
+        return $rest === null || $found === 0 ? null : trim(preg_replace('/\s+/u', ' ', $rest) ?? $rest);
+    }
+
+    /**
      * Join split spellings, set model numbers apart ("iphone17" is "iphone 17"), write numbers
      * the way product names do ("20,000 mah" is "20000mah", "১৭" is "17") and drop the plural
      * of words customers use for a category ("fans").
@@ -79,6 +95,7 @@ final class ProductSearchText
         // The search engine reads quotes as "exactly this" and "-word" as "without this word"
         $query = preg_replace('/"|(?<!\S)-+/', ' ', $query) ?? $query;
         $query = preg_replace(self::ONE_WORD_SPELLINGS, '', $query) ?? $query;
+        $query = preg_replace('/\biphone\s*\d{2}\Kpm\b/i', ' pro max', $query) ?? $query;
         $query = preg_replace(['/\d\K,(?=\d{3}\b|\d{3}\D)/', '/\d\K\s+(?=(?:mah|wh)\b)/i', '/(\d)\s*(?:watts?|w)\b/i', '/(\d)\s*(?:lit(?:er|re)s?|ltr)\b/i', '/\b(\d+)k\s*mah\b/i'], ['', '', '$1W', '$1L', '${1}000mah'], $query) ?? $query;
 
         do {

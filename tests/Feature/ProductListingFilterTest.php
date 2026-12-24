@@ -253,6 +253,26 @@ class ProductListingFilterTest extends TestCase
         $this->assertSame(['id', 'name', 'slug', 'primary_logo'], array_keys($product['brand']));
     }
 
+    public function test_a_search_for_used_lists_the_products_with_an_unsold_used_unit(): void
+    {
+        DB::table('pre_owneds')->insert([
+            ['product_id' => 1, 'price' => 90000, 'is_sold' => false],
+            ['product_id' => 2, 'price' => 50000, 'is_sold' => false],
+            ['product_id' => 4, 'price' => 2000, 'is_sold' => true],
+        ]);
+        $this->searchIndexReturns([4, 3, 1]);
+
+        $this->assertSame([2, 1], $this->getJson('/api/v1/search-products?query=used')->assertSuccessful()->json('data.*.id'));
+        $this->assertSame([1], $this->getJson('/api/v1/search-products?query=used+computer')->assertSuccessful()->json('data.*.id'));
+    }
+
+    public function test_a_search_for_used_shows_the_new_products_when_no_used_unit_matches(): void
+    {
+        $this->searchIndexReturns([4, 3]);
+
+        $this->assertSame([4, 3], $this->getJson('/api/v1/search-products?query=used+charger')->assertSuccessful()->json('data.*.id'));
+    }
+
     public function test_search_without_matches_or_query_returns_no_products(): void
     {
         $this->searchIndexReturns([]);

@@ -38,8 +38,7 @@ class PreOwnedRepository extends BaseRepository
     }
 
     /**
-     * A pre-owned item with everything the product detail page needs.
-     * Null when its product is switched off for online sale (Product's isEcommerce scope).
+     * A pre-owned item with everything the product detail page needs. Null when its product is deleted.
      */
     public function findForDetail(mixed $id): ?PreOwned
     {
@@ -87,7 +86,7 @@ class PreOwnedRepository extends BaseRepository
     }
 
     /**
-     * Random pre-owned items of products sold online, skipping the given ids.
+     * Random unsold pre-owned items of any product, skipping the given ids.
      *
      * @param  array<int, mixed>  $excludeIds
      * @return Collection<int, PreOwned>
@@ -95,6 +94,7 @@ class PreOwnedRepository extends BaseRepository
     public function randomExcept(array $excludeIds, int $limit): Collection
     {
         return $this->query()
+            ->where('is_sold', '!=', true)
             ->whereHas('product')
             ->with($this->relatedRelations())
             ->whereNotIn('id', $excludeIds)
@@ -182,7 +182,7 @@ class PreOwnedRepository extends BaseRepository
     }
 
     /**
-     * The 10 newest unsold pre-owned items of products sold online.
+     * The 10 newest unsold pre-owned items.
      *
      * @return Collection<int, PreOwned>
      */

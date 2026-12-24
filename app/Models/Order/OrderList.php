@@ -38,9 +38,13 @@ class OrderList extends Model
         return $this->belongsTo(Order::class);
     }
 
+    /**
+     * The ordered product, also when it has since been deleted or switched off for online sale.
+     */
     public function product(): BelongsTo
     {
-        return $this->belongsTo(Product::class);
+        return $this->belongsTo(Product::class)
+            ->withoutGlobalScopes(Product::AVAILABILITY_SCOPES);
     }
 
     public function variant(): BelongsTo

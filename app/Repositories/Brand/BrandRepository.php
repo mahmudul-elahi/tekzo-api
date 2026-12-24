@@ -55,7 +55,8 @@ class BrandRepository extends BaseRepository
     {
         return $this->query()
             ->select(['id', 'name', 'slug'])
-            ->whereHas('products.preOwned', fn ($q) => $q->where('is_sold', '!=', true))
+            ->whereHas('products', fn ($q) => $q->withoutGlobalScope('isEcommerce')
+                ->whereHas('preOwned', fn ($q) => $q->where('is_sold', '!=', true)))
             ->orderBy('name')
             ->get();
     }

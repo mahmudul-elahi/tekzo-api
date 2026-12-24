@@ -81,7 +81,7 @@ class PreOwnedResourceCollection extends ResourceCollection
     {
         $brands = Brand::query()
             ->whereHas('products', function ($query) {
-                $query->whereIn('status', [
+                $query->withoutGlobalScope('isEcommerce')->whereIn('status', [
                     ProductStatus::Active->value,
                     ProductStatus::Comming->value,
                 ])->whereHas('preOwned');

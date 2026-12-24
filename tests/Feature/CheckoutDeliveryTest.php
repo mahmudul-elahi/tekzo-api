@@ -8,6 +8,7 @@ use App\Jobs\Order\OrderConfirmJob;
 use App\Models\Address\CustomerAddress;
 use App\Models\Contact\Contact;
 use App\Models\Order\Order;
+use App\Models\Order\OrderList;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -154,6 +155,49 @@ class CheckoutDeliveryTest extends TestCase
 
         $this->assertSame(0, Order::count());
         $this->assertDatabaseCount('cart_items', 1);
+    }
+
+    public function test_a_used_unit_of_a_switched_off_product_can_be_ordered(): void
+    {
+        $unitId = $this->putUsedUnitInCart(['is_sold' => false]);
+
+        $this->postJson(self::URL, ['payment_method' => 'cod', 'shipping_address_id' => $this->createAddress()->id])->assertOk();
+
+        $this->assertDatabaseHas('order_lists', ['pre_owned_id' => $unitId, 'product_price' => 30000]);
+        $this->assertSame('Test Phone', OrderList::sole()->product?->product_name);
+    }
+
+    public function test_a_used_unit_sold_while_it_was_in_the_cart_cannot_be_ordered(): void
+    {
+        $this->putUsedUnitInCart(['is_sold' => true]);
+
+        $this->postJson(self::URL, ['payment_method' => 'cod', 'shipping_address_id' => $this->createAddress()->id])
+            ->assertBadRequest()
+            ->assertJsonPath('message', 'Test Phone is no longer available. Please remove it from your cart and try again.');
+
+        $this->assertSame(0, Order::count());
+    }
+
+    /**
+     * Swap the cart's phone for a used one of a product that is switched off for online sale.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    private function putUsedUnitInCart(array $attributes): int
+    {
+        Schema::create('pre_owneds', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('product_id');
+            $table->double('purchase_point')->default(0);
+            $table->boolean('is_sold');
+            $table->softDeletes();
+            $table->timestamps();
+        });
+        DB::table('products')->update(['is_ecommerce' => false]);
+        $unitId = DB::table('pre_owneds')->insertGetId(['product_id' => DB::table('products')->value('id'), ...$attributes]);
+        DB::table('cart_items')->update(['pre_owned_id' => $unitId, 'unit_price' => 30000]);
+
+        return $unitId;
     }
 
     /**

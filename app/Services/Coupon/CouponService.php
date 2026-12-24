@@ -196,8 +196,8 @@ class CouponService
             $matched = match ($scope->scope_type) {
                 'all' => $productIds,
                 'product' => array_filter($productIds, fn ($id) => $id == $scope->product_id),
-                'category' => array_filter($productIds, fn ($id) => $products[$id]?->category_id == $scope->category_id),
-                'brand' => array_filter($productIds, fn ($id) => $products[$id]?->brand_id == $scope->brand_id),
+                'category' => array_filter($productIds, fn ($id) => $products->get($id)?->category_id == $scope->category_id),
+                'brand' => array_filter($productIds, fn ($id) => $products->get($id)?->brand_id == $scope->brand_id),
                 default => [],
             };
 

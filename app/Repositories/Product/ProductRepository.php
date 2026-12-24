@@ -65,6 +65,7 @@ class ProductRepository extends BaseRepository
     public function withBrandAndCategoryKeyedById(array $ids): Collection
     {
         return Product::with(['brand', 'category'])
+            ->withoutGlobalScope('isEcommerce')
             ->whereIn('id', $ids)
             ->get()
             ->keyBy('id');
@@ -453,6 +454,18 @@ class ProductRepository extends BaseRepository
      */
     private function searchIds(string $query, int $limit): SupportCollection
     {
+        $usedQuery = ProductSearchText::usedDeviceQuery($query);
+
+        if ($usedQuery !== null) {
+            $used = $this->usedDeviceIds($usedQuery, $limit);
+
+            if ($used->isNotEmpty()) {
+                return $used;
+            }
+
+            $query = $usedQuery === '' ? $query : $usedQuery;
+        }
+
         $products = $this->productMatchIds($query, $limit);
 
         if ($products->isEmpty()) {
@@ -493,6 +506,26 @@ class ProductRepository extends BaseRepository
         }
 
         return [...$filters, 'search_ids' => $ids->all()];
+    }
+
+    /**
+     * Products sold online that have an unsold used unit and match the rest of the search,
+     * most relevant first; all of them, newest first, when nothing else was typed.
+     *
+     * @return SupportCollection<int, int>
+     */
+    private function usedDeviceIds(string $query, int $limit): SupportCollection
+    {
+        $ids = $this->query()
+            ->whereHas('preOwned', fn (Builder $unit) => $unit->where('is_sold', false))
+            ->orderByDesc('id')
+            ->pluck('id');
+
+        if ($query !== '' && $ids->isNotEmpty()) {
+            $ids = $this->productMatchIds($query, self::MAX_SEARCH_MATCHES)->intersect($ids);
+        }
+
+        return $this->uniqueIds($ids, $limit);
     }
 
     /**
@@ -861,7 +894,8 @@ class ProductRepository extends BaseRepository
     }
 
     /**
-     * Products that have pre-owned units, one card per product.
+     * Products that have pre-owned units, one card per product, also when the new product is
+     * switched off for online sale.
      *
      * The card shows the cheapest available unit, or the cheapest sold one when every unit
      * is sold. Stock, price and sorting all use that unit, so a product is either in stock
@@ -882,6 +916,7 @@ class ProductRepository extends BaseRepository
         )->limit(1);
 
         return $this->query()
+            ->withoutGlobalScope('isEcommerce')
             ->select(['id', 'product_name', 'slug', 'headline', 'category_id', 'brand_id'])
             ->tap(function ($query) use ($filters) {
                 (new ProductFilter($this->withSearchMatches([
@@ -912,13 +947,15 @@ class ProductRepository extends BaseRepository
 
     /**
      * Products with at least one unsold pre-owned unit (optionally from the given brands),
-     * with that count. Apple first, then newest.
+     * with that count, also when the new product is switched off for online sale. Apple first,
+     * then newest.
      *
      * @param  array<int, string>  $brandSlugs
      */
     public function paginateWithAvailablePreOwned(array $brandSlugs, int $perPage): LengthAwarePaginator
     {
         return $this->query()
+            ->withoutGlobalScope('isEcommerce')
             ->select(['id', 'product_name', 'slug', 'brand_id'])
             ->whereHas('preOwned', fn ($q) => $q->where('is_sold', '!=', true))
             ->when(count($brandSlugs) > 0, function ($query) use ($brandSlugs) {

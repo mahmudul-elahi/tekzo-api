@@ -23,9 +23,14 @@ class PreOwned extends Model
         'box' => 'boolean',
     ];
 
+    /**
+     * The model this unit is one of. Switching a product off for online sale stops the new one
+     * from being sold; its used units stay on sale, so only a deleted product is left out.
+     */
     public function product()
     {
-        return $this->belongsTo(Product::class, 'product_id', 'id');
+        return $this->belongsTo(Product::class, 'product_id', 'id')
+            ->withoutGlobalScope('isEcommerce');
     }
 
     public function attributes()

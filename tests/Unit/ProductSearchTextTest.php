@@ -37,7 +37,31 @@ class ProductSearchTextTest extends TestCase
             'plural of a category word' => ['mini fans', 'mini fan'],
             'names ending in s stay whole' => ['airpods philips', 'airpods philips'],
             'search engine operators' => ['"air" -fryer', 'air fryer'],
+            'short pro max names' => ['iphone15pm case', 'iphone 15 pro max case'],
             'other words stay apart' => ['air fryer one two', 'air fryer one two'],
+        ];
+    }
+
+    #[DataProvider('usedDeviceSearches')]
+    public function test_a_search_for_used_devices_is_told_apart(string $typed, ?string $expected): void
+    {
+        $this->assertSame($expected, ProductSearchText::usedDeviceQuery($typed));
+    }
+
+    /**
+     * @return array<string, array{string, ?string}>
+     */
+    public static function usedDeviceSearches(): array
+    {
+        return [
+            'only used' => ['Used', ''],
+            'used model' => ['used iphone 13 pro', 'iphone 13 pro'],
+            'second hand at the end' => ['iphone 12 second-hand price in bd', 'iphone 12'],
+            '2nd hand' => ['2nd hand phone', 'phone'],
+            'pre-owned' => ['pre-owned iphone', 'iphone'],
+            'bangla' => ['পুরাতন আইফোন', 'আইফোন'],
+            'a new one' => ['iphone 13', null],
+            'part of another word' => ['unused focused', null],
         ];
     }
 

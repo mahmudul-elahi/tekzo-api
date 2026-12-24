@@ -7,6 +7,7 @@ use App\Enums\StatusEnum;
 use App\Exceptions\GeneralException;
 use App\Models\Cart\Cart;
 use App\Models\Order\Order;
+use App\Models\PreOwned\PreOwned;
 use App\Models\Product\Product;
 use App\Repositories\Address\CustomerAddressRepository;
 use App\Repositories\Cart\CartRepository;
@@ -15,6 +16,7 @@ use App\Repositories\Order\OrderListRepository;
 use App\Repositories\Order\OrderRepository;
 use App\Services\Cart\CartService;
 use App\Services\Shipping\ShippingChargeService;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -132,13 +134,13 @@ class CheckoutService
     }
 
     /**
-     * The product relation leaves out products that are switched off for online sale or deleted.
+     * Stop when the cart holds something that is no longer sold online.
      *
      * @throws GeneralException
      */
     private function ensureSoldOnline(Cart $cart): void
     {
-        $item = $cart->cartItems->first(fn ($item) => $item->getRelationValue('product') === null);
+        $item = $cart->cartItems->first(fn (Model $item): bool => ! $this->isSoldOnline($item));
 
         if ($item === null) {
             return;
@@ -150,5 +152,22 @@ class CheckoutService
             ->value('product_name') ?? 'A product in your cart';
 
         throw new GeneralException("{$name} is no longer available. Please remove it from your cart and try again.", 400);
+    }
+
+    /**
+     * A used unit is for sale until it is sold, also when the new product is switched off.
+     */
+    private function isSoldOnline(Model $item): bool
+    {
+        if (! $item->getAttribute('pre_owned_id')) {
+            // the relation leaves out products that are switched off for online sale or deleted
+            return $item->getRelationValue('product') !== null;
+        }
+
+        $unit = $item->getRelationValue('preOwned');
+
+        return $unit instanceof PreOwned
+            && ! $unit->getAttribute('is_sold')
+            && $unit->getRelationValue('product') !== null;
     }
 }

@@ -60,7 +60,7 @@ class CartRepository extends BaseRepository
     {
         return $this->query()
             ->where('contact_id', $contactId)
-            ->with(['cartItems.product', 'coupon'])
+            ->with(['cartItems.product', 'cartItems.preOwned.product', 'coupon'])
             ->first();
     }
 
@@ -86,6 +86,7 @@ class CartRepository extends BaseRepository
     {
         return $this->query()
             ->with([
+                'cartItems.product' => fn ($q) => $q->withoutGlobalScope('isEcommerce'),
                 'cartItems.product.category',
                 'cartItems.product.brand',
             ])
