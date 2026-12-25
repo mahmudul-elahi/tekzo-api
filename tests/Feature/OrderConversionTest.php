@@ -136,15 +136,20 @@ class OrderConversionTest extends TestCase
         $this->assertSame(1, OrderConversion::count());
     }
 
-    public function test_a_customer_who_refused_tracking_is_not_reported(): void
+    public function test_a_customer_who_refused_tracking_is_not_reported_to_any_platform(): void
     {
         $this->enableMeta();
+        $this->enableTikTok();
+        $this->enableGoogleAnalytics();
         $order = $this->createPaidOrder(attribution: ['consent' => false]);
 
         $this->service()->queuePurchase($order);
 
         Http::assertNothingSent();
-        $this->assertDatabaseHas('order_conversions', ['platform' => 'meta', 'status' => 'skipped']);
+
+        foreach (['meta', 'tiktok', 'ga4'] as $platform) {
+            $this->assertDatabaseHas('order_conversions', ['platform' => $platform, 'status' => 'skipped']);
+        }
     }
 
     public function test_an_outage_is_retried_later_and_its_log_holds_no_secret(): void

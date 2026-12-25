@@ -50,7 +50,10 @@ class OrderAttributionService
      */
     private function clean(array $tracking, string $ip): array
     {
-        $consent = filter_var($tracking['consent'] ?? null, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+        // No answer is "unknown". filter_var() would turn null into false, which is a refusal.
+        $consent = isset($tracking['consent'])
+            ? filter_var($tracking['consent'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE)
+            : null;
 
         if ($consent === false) {
             return ['consent' => false];
