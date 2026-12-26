@@ -63,6 +63,7 @@ class SliderRepository extends BaseRepository
                 'heading',
                 'url',
                 'image',
+                'mobile_image',
                 'banner_feature',
             ]);
     }
