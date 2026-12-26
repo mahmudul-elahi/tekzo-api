@@ -130,6 +130,21 @@ class ProductListingFilterTest extends TestCase
         $this->assertSame(2, $response->json('data.offer.id'), 'the countdown uses the offer that ends first');
     }
 
+    public function test_an_offer_comes_with_its_banner_for_phones(): void
+    {
+        $this->sliderOffer(1, [2 => 50], [
+            'slug' => 'winter-sale', 'banner' => 'https://example.test/desktop.webp', 'mobile_banner' => 'https://example.test/phone.webp',
+        ]);
+
+        $this->getJson('/api/v1/offer/winter-sale/products')
+            ->assertOk()
+            ->assertJsonPath('offer.banner', 'https://example.test/desktop.webp')
+            ->assertJsonPath('offer.mobile_banner', 'https://example.test/phone.webp');
+        $this->getJson('/api/v1/flash-sales')
+            ->assertOk()
+            ->assertJsonPath('data.offer.mobile_banner', 'https://example.test/phone.webp');
+    }
+
     public function test_flash_sale_filters_and_sorts_by_the_price_of_the_slider_offers(): void
     {
         $this->sliderOffer(1, [2 => 50, 4 => 10]);
@@ -599,6 +614,8 @@ class ProductListingFilterTest extends TestCase
             $table->string('title')->nullable();
             $table->string('slug')->nullable();
             $table->string('banner')->nullable();
+            $table->string('mobile_banner')->nullable();
+            $table->text('description')->nullable();
             $table->boolean('is_active');
             $table->boolean('show_on_slider')->default(false);
             $table->dateTime('start_at');

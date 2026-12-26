@@ -102,7 +102,7 @@ class HomeService
     /**
      * The public fields of a flash sale offer.
      *
-     * @return array{id: int, slug: ?string, title: ?string, banner: ?string, start_at: mixed, end_at: mixed}
+     * @return array{id: int, slug: ?string, title: ?string, banner: ?string, mobile_banner: ?string, start_at: mixed, end_at: mixed}
      */
     public function flashSaleSummary(Offer $offer): array
     {
@@ -111,6 +111,7 @@ class HomeService
             'slug' => $offer->slug,
             'title' => $offer->title,
             'banner' => $offer->banner,
+            'mobile_banner' => $offer->mobile_banner,
             'start_at' => $offer->start_at,
             'end_at' => $offer->end_at,
         ];

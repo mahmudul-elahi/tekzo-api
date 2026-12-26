@@ -25,6 +25,7 @@ class OfferResourceCollection extends ResourceCollection
                 'slug' => $data->slug,
                 'description' => $data->description,
                 'banner' => $data->banner,
+                'mobile_banner' => $data->mobile_banner,
                 'start_at' => $data->start_at,
                 'end_at' => $data->end_at,
                 'updated_at' => $data->updated_at,

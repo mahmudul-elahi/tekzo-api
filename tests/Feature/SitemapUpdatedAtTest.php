@@ -48,12 +48,13 @@ class SitemapUpdatedAtTest extends TestCase
         $response->assertOk()->assertJsonPath('data.0.updated_at', self::RETURNED);
     }
 
-    public function test_offers_return_when_they_last_changed(): void
+    public function test_offers_return_when_they_last_changed_and_their_banner_for_phones(): void
     {
         Schema::create('offers', function (Blueprint $table) {
             $table->id();
             $table->string('title');
             $table->string('slug');
+            $table->string('mobile_banner')->nullable();
             $table->boolean('is_active');
             $table->timestamps();
         });
@@ -65,11 +66,13 @@ class SitemapUpdatedAtTest extends TestCase
             }
             $table->softDeletes();
         });
-        DB::table('offers')->insert(['title' => 'Winter Sale', 'slug' => 'winter-sale', 'is_active' => 1, 'updated_at' => self::STORED]);
+        DB::table('offers')->insert(['title' => 'Winter Sale', 'slug' => 'winter-sale', 'is_active' => 1, 'mobile_banner' => 'https://example.test/phone.webp', 'updated_at' => self::STORED]);
 
         $response = $this->getJson('/api/v1/offers');
 
-        $response->assertOk()->assertJsonPath('data.offers.0.updated_at', self::RETURNED);
+        $response->assertOk()
+            ->assertJsonPath('data.offers.0.updated_at', self::RETURNED)
+            ->assertJsonPath('data.offers.0.mobile_banner', 'https://example.test/phone.webp');
     }
 
     public function test_outlets_return_when_they_last_changed(): void

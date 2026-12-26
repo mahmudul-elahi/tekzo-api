@@ -28,7 +28,7 @@ class OfferRepository extends BaseRepository
         return $this->query()
             ->where('slug', $slug)
             ->where('is_active', 1)
-            ->select('id', 'slug', 'title', 'description', 'banner', 'start_at', 'end_at')
+            ->select('id', 'slug', 'title', 'description', 'banner', 'mobile_banner', 'start_at', 'end_at')
             ->first();
     }
 
