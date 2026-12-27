@@ -345,6 +345,20 @@ class ProductListingFilterTest extends TestCase
         ];
     }
 
+    public function test_shop_lists_new_arrivals_then_other_stock_then_coming_soon_then_sold_out(): void
+    {
+        // Numbers 1 to 4 are in stock, 5 and 6 are sold out.
+        DB::table('products')->whereIn('id', [3, 4])->update(['created_at' => now()->subDays(31)]);
+        $this->product(7, 'Phone Next', brandId: 1, categoryId: 1, variants: [['stock' => 0, 'price' => 90000]]);
+        $this->product(8, 'Phone Later', brandId: 1, categoryId: 1, variants: [['stock' => 1, 'price' => 90000]]);
+        DB::table('products')->where('id', 7)->update(['a_status' => 7]);
+        DB::table('products')->where('id', 8)->update(['status' => 7, 'created_at' => now()->subDays(40)]);
+
+        $this->assertSame([2, 1, 4, 3, 8, 7, 6, 5], $this->shopIds());
+        $this->assertSame([2, 1, 8, 7], $this->shopIds(['brand' => 'apple']));
+        $this->assertSame([4, 3, 8, 2, 1], array_slice($this->shopIds(['sort_by' => 'price_asc']), 0, 5), 'a price sort is kept');
+    }
+
     public function test_shop_search_adds_the_index_matches_in_relevance_order(): void
     {
         $this->searchIndexReturns([3, 1, 5]);
@@ -521,6 +535,15 @@ class ProductListingFilterTest extends TestCase
     {
         $this->assertTrue((new Product)->setRawAttributes(['status' => 7, 'a_status' => 1])->isUpcoming());
         $this->assertFalse((new Product)->setRawAttributes(['status' => 1, 'a_status' => 8])->isUpcoming());
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return array<int, int>
+     */
+    private function shopIds(array $filters = []): array
+    {
+        return $this->getJson('/api/v1/shops?'.http_build_query($filters))->assertOk()->json('data.products.data.*.id');
     }
 
     private function product(int $id, string $name, int $brandId, int $categoryId, array $variants): void

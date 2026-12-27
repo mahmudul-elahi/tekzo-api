@@ -32,6 +32,11 @@ class ProductRepository extends BaseRepository
     private const int MAX_PARTIAL_MATCHES = 48;
 
     /**
+     * How long a product counts as a new arrival, also on its badge.
+     */
+    public const int NEW_ARRIVAL_DAYS = 30;
+
+    /**
      * Index attributes that say what a product is, unlike its headline and description.
      */
     private const array PRODUCT_ATTRIBUTES = ['keywords', 'name', 'name_words', 'joined_words', 'joined_models', 'category', 'brand'];
@@ -608,6 +613,21 @@ class ProductRepository extends BaseRepository
     }
 
     /**
+     * New arrivals, other products in stock, coming soon, sold out. Needs the has_stock column.
+     */
+    private function orderByAvailability(Builder $query, bool $newArrivalsFirst): void
+    {
+        $upcoming = ProductStatus::Comming->value;
+
+        $query->orderByRaw(
+            'CASE WHEN products.a_status = ? OR products.status = ? THEN 2'
+            .($newArrivalsFirst ? ' WHEN has_stock > 0 AND products.created_at >= ? THEN 0' : '')
+            .' WHEN has_stock > 0 THEN 1 ELSE 3 END',
+            $newArrivalsFirst ? [$upcoming, $upcoming, now()->subDays(self::NEW_ARRIVAL_DAYS)] : [$upcoming, $upcoming],
+        );
+    }
+
+    /**
      * Order by position in the given ids; products not among them come last.
      *
      * @param  array<int, int>  $ids
@@ -704,9 +724,10 @@ class ProductRepository extends BaseRepository
     }
 
     /**
-     * The shop listing: visible products from active brands, in stock first.
-     * Without a price sort, then by search relevance, numbering and newest; with one, the filter's
-     * price ordering comes next and the id is the final tiebreaker.
+     * The shop listing: visible products from active brands. New arrivals come first, then the
+     * other products in stock, coming soon products and sold out ones. A search keeps its relevance
+     * order instead of starting with new arrivals. With a price sort, products in stock come first,
+     * then the filter's price ordering, and the id is the final tiebreaker.
      *
      * @param  array{search: mixed, brand: mixed, category: mixed, stock: mixed, min_price: mixed, max_price: mixed, sort_by: mixed}  $filters
      */
@@ -747,8 +768,8 @@ class ProductRepository extends BaseRepository
                     ->limit(1),
             ])
             ->whereIn('products.status', [ProductStatus::Active->value, ProductStatus::Comming->value])
-            ->when(! $isPriceSort, fn (Builder $query) => $query->upcomingFirst())
-            ->orderByRaw('CASE WHEN has_stock > 0 THEN 0 ELSE 1 END ASC')
+            ->when(! $isPriceSort, fn (Builder $query) => $this->orderByAvailability($query, newArrivalsFirst: blank($filters['search'])))
+            ->when($isPriceSort, fn (Builder $query) => $query->orderByRaw('CASE WHEN has_stock > 0 THEN 0 ELSE 1 END ASC'))
             // A price sort's own ordering has to be the next criterion right after
             // stock — numbering/id here would otherwise decide almost every row before
             // price ever got a chance to (orderBy calls are additive, not replacing).
@@ -989,7 +1010,7 @@ class ProductRepository extends BaseRepository
         return $this->query()
             ->select($columns)
             ->where('status', ProductStatus::Active->value)
-            ->where('created_at', '>=', now()->subDays(30))
+            ->where('created_at', '>=', now()->subDays(self::NEW_ARRIVAL_DAYS))
             ->whereHas('brand', function ($query) {
                 $query->where('status', true);
             })

@@ -4,6 +4,7 @@ namespace App\Http\Resources\Shop;
 
 use App\Enums\ProductStatus;
 use App\Http\Resources\Concerns\ResolvesProductCoupon;
+use App\Repositories\Product\ProductRepository;
 use App\Support\PriceCalculator;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\ResourceCollection;
@@ -81,7 +82,7 @@ class ShopProductResourceCollection extends ResourceCollection
         return match (true) {
             $product->isUpcoming() => 'Coming Soon',
             (int) $product->a_status === ProductStatus::Featured->value => 'Featured',
-            $product->created_at >= now()->subDays(30) => 'New Arrival',
+            $product->created_at >= now()->subDays(ProductRepository::NEW_ARRIVAL_DAYS) => 'New Arrival',
             default => null,
         };
     }
