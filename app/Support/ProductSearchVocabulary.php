@@ -184,8 +184,9 @@ final class ProductSearchVocabulary
         'lenovo' => 'lenevo, লেনোভো',
         'zte' => 'জেডটিই',
         'oraimo' => 'oremo, oraimu, oraymo, ওরাইমো, অরাইমো',
-        'anker' => 'ankar, anchor, এ্যাংকার, অ্যাংকার, এংকার, আঙ্কার',
-        'soundcore' => 'soundcor, সাউন্ডকোর, সাউন্ড কোর',
+        // Soundcore is Anker's audio brand; both list "anker", or Soundcore would come first for it
+        'anker' => 'anker, ankar, anchor, এ্যাংকার, অ্যাংকার, এংকার, আঙ্কার',
+        'soundcore' => 'anker, soundcor, সাউন্ডকোর, সাউন্ড কোর',
         'baseus' => 'beseus, besus, বেসিয়াস, বেসাস',
         'ugreen' => 'ugrin, u green, ইউগ্রিন, ইউ গ্রিন',
         'joyroom' => 'joy room, জয়রুম, জয় রুম',

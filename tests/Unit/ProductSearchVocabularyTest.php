@@ -18,6 +18,11 @@ class ProductSearchVocabularyTest extends TestCase
         }
     }
 
+    public function test_soundcore_products_are_also_found_by_anker(): void
+    {
+        $this->assertContains('anker', explode(', ', ProductSearchVocabulary::keywords(null, 'Soundcore')));
+    }
+
     public function test_unlisted_categories_and_brands_have_no_extra_words(): void
     {
         $this->assertSame('', ProductSearchVocabulary::keywords('Something New', 'New Brand'));
