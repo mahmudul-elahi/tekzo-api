@@ -28,7 +28,7 @@ class NotFoundResponseTest extends TestCase
     #[DataProvider('pages')]
     public function test_an_unknown_page_returns_404_with_a_message(string $url, string $repository, string $method, string $message): void
     {
-        $this->mock($repository)->shouldReceive($method)->andReturnNull();
+        $this->mock($repository)->shouldIgnoreMissing()->shouldReceive($method)->andReturnNull();
 
         $this->getJson("/api/v1/{$url}")->assertNotFound()->assertJson(['message' => $message]);
     }

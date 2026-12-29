@@ -4,6 +4,7 @@ namespace App\Http\Resources\Product;
 
 use App\Http\Resources\Concerns\ResolvesProductCoupon;
 use App\Support\PriceCalculator;
+use App\Support\ProductSeoText;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -104,33 +105,31 @@ class SinglePreOwnedProductResource extends JsonResource
             'url' => config('services.front_base_url').'/brands/'.$product->brand?->slug,
         ];
 
-        $ratingValue = round($product->reviews_avg_rating ?? 0, 1);
-        $reviewCount = $product->reviews_count ?? 0;
-
         $base = [
             'productName' => $product->product_name,
             'canonical' => config('services.front_base_url').'/used-device/product/'.$product->slug.'?preOwnedId='.$this->id,
             'ogImage' => $this->thumbnail_image,
             'siteName' => config('app.name'),
             'brand' => $brand,
-            'price' => (float) ($this->price ?? 0),
+            'price' => $this->resource->finalPrice(),
             'currency' => 'BDT',
             'isUsed' => 'Pre-Owned',
             'availability' => $availability,
-            'ratingValue' => $ratingValue,
-            'reviewCount' => $reviewCount,
+            // Reviews are of the new product, and the page shows none for a used unit
+            'ratingValue' => 0,
+            'reviewCount' => 0,
         ];
 
         if (! $seo) {
             return array_merge($base, [
-                'title' => $this->product_name,
-                'description' => $this->product_name,
+                'title' => $product->product_name,
+                'description' => $product->product_name,
                 'tags' => null,
             ]);
         }
 
         return array_merge($base, [
-            'title' => $seo->title ?? $this->product_name,
+            'title' => ProductSeoText::withoutSiteName($seo->title) ?? $product->product_name,
             'description' => $seo->description,
             'tags' => $seo->tags,
         ]);

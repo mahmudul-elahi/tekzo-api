@@ -55,9 +55,14 @@ class PreOwnedController extends Controller
         }
 
         ['first' => $first, 'units' => $units] = $result;
+        $card = fn ($preOwned) => (new PreOwnedCardResource($preOwned))->resolve($request);
 
         return successResponse([
-            'preOwneds' => $units->map(fn ($preOwned) => (new PreOwnedCardResource($preOwned))->resolve($request)),
+            'preOwneds' => $units->map($card),
+            'recently_sold' => $result['recentlySold']->map($card),
+            'available_count' => $result['availableCount'],
+            'sold_count' => $result['soldCount'],
+            'lowest_price' => $result['lowestPrice'],
             'pagination' => [
                 'current_page' => $units->currentPage(),
                 'last_page' => $units->lastPage(),
@@ -65,7 +70,7 @@ class PreOwnedController extends Controller
                 'total' => $units->total(),
             ],
             'brand' => $first->product?->brand,
-            'seoData' => $this->preOwnedService->productListingSeo($first),
+            'seoData' => $this->preOwnedService->productListingSeo($first, $result['lowestPrice']),
         ]);
     }
 

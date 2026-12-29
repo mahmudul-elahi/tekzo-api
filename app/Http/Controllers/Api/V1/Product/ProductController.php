@@ -51,7 +51,7 @@ class ProductController extends Controller
         $product = $this->productService->findProductDetail($slug, $request);
 
         if (! $product instanceof Product) {
-            return responseMessage('Product not found', 404, []);
+            return responseMessage('Product not found', 404, ['redirect_to' => $this->productService->replacementPath($slug)]);
         }
 
         return successResponse(SingleProductResource::make($product));

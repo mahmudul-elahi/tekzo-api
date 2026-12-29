@@ -133,21 +133,55 @@ class PreOwnedRepository extends BaseRepository
 
         (new UsedProductFilter($filters))->apply($query);
 
-        return $query
-            ->with([
-                'product' => function ($q) {
-                    $q->select(['id', 'product_name', 'headline', 'slug', 'brand_id', 'category_id', 'short_description'])
-                        ->with([
-                            'specificationItems.parent',
-                            'specificationItems.sub',
-                        ]);
-                },
-                'images',
-                'attributes' => function ($q) {
-                    $q->with('attribute', 'attributeValue');
-                },
-            ])
-            ->paginate($perPage);
+        $query->with([
+            'product' => function ($q) {
+                $q->select(['id', 'product_name', 'headline', 'slug', 'brand_id', 'category_id', 'short_description'])
+                    ->with([
+                        'specificationItems.parent',
+                        'specificationItems.sub',
+                    ]);
+            },
+            'images',
+            'attributes' => function ($q) {
+                $q->with('attribute', 'attributeValue');
+            },
+        ]);
+
+        $units = $query->paginate($perPage);
+
+        // Google still has addresses of pages that ended when sold units left the list.
+        return $units->currentPage() > $units->lastPage()
+            ? $query->paginate($perPage, page: $units->lastPage())
+            : $units;
+    }
+
+    /**
+     * Every unit of a product with only what is needed to count them and find the lowest price.
+     *
+     * @return Collection<int, PreOwned>
+     */
+    public function pricesOfProduct(int $productId): Collection
+    {
+        return $this->query()
+            ->where('product_id', $productId)
+            ->get(['id', 'price', 'discount_type', 'discount_amount', 'is_sold']);
+    }
+
+    /**
+     * The units of a product that were sold last. There is no sale date, so the last change stands in for it.
+     *
+     * @return Collection<int, PreOwned>
+     */
+    public function recentlySoldOfProduct(int $productId, int $limit): Collection
+    {
+        return $this->query()
+            ->where('product_id', $productId)
+            ->where('is_sold', true)
+            ->with($this->relatedRelations())
+            ->orderByDesc('updated_at')
+            ->orderByDesc('id')
+            ->limit($limit)
+            ->get();
     }
 
     /**

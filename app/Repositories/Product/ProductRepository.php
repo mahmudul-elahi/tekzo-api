@@ -135,6 +135,20 @@ class ProductRepository extends BaseRepository
             ->first();
     }
 
+    /**
+     * A product that has no page of its own any more: switched off for online sale, inactive or deleted.
+     */
+    public function findRetiredBySlug(string $slug): ?Product
+    {
+        return $this->query()
+            ->withoutGlobalScopes(Product::AVAILABILITY_SCOPES)
+            ->select(['id', 'slug', 'category_id', 'deleted_at'])
+            ->whereSlug($slug)
+            ->with('category:id,slug,status')
+            ->withExists('preOwned')
+            ->first();
+    }
+
     public function findCategorizedBySlug(string $slug): ?Product
     {
         return $this->query()

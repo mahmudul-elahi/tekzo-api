@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Http\Resources\Product\SingleProductResource;
+use App\Models\Category\Category;
 use App\Models\Product\Product;
 use App\Models\Product\ProductVariant;
 use App\Models\Product\VariantPrice;
@@ -72,17 +73,32 @@ class ProductIdentifiersTest extends TestCase
         $this->assertSame('OutOfStock', $this->detail([])['seoData']['availability']);
     }
 
+    public function test_a_phone_gets_its_search_text_from_live_data(): void
+    {
+        $devices = (new Category)->forceFill(['id' => 83, 'slug' => 'electronic-devices'])->setRelation('parent', null);
+        $phones = (new Category)->forceFill(['id' => 9, 'slug' => 'mobile-and-tablets'])->setRelation('parent', $devices);
+        $category = (new Category)->forceFill(['id' => 73, 'slug' => 'iphone'])->setRelation('parent', $phones);
+
+        $seo = $this->detail([[]], $category)['seoData'];
+
+        $this->assertStringStartsWith('Phone Price in Bangladesh ', $seo['title']);
+        $this->assertSame('Phone price in Bangladesh. In stock. See variants, warranty and EMI options at TEKZO.', $seo['description']);
+        $this->assertSame('Phone', $this->detail([[]])['seoData']['title']);
+    }
+
     /**
      * @param  list<array<string, ?string>>  $variants
      * @return array<string, mixed>
      */
-    private function detail(array $variants): array
+    private function detail(array $variants, ?Category $category = null): array
     {
         $product = (new Product)->forceFill(['id' => 1, 'slug' => 'phone', 'product_name' => 'Phone']);
 
-        foreach (['brand', 'category', 'giftProduct', 'resolved_coupon'] as $relation) {
+        foreach (['brand', 'giftProduct', 'resolved_coupon'] as $relation) {
             $product->setRelation($relation, null);
         }
+
+        $product->setRelation('category', $category);
 
         foreach (['cares', 'videos', 'specificationItems', 'seos'] as $relation) {
             $product->setRelation($relation, new Collection);

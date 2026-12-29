@@ -45,6 +45,22 @@ class ProductService
     }
 
     /**
+     * Where the website can send visitors of a product page that is gone: the used units of
+     * the same model, or else its category. Null when there is nothing close to it.
+     */
+    public function replacementPath(string $slug): ?string
+    {
+        $product = $this->products->findRetiredBySlug($slug);
+
+        return match (true) {
+            ! $product instanceof Product => null,
+            $product->pre_owned_exists && ! $product->trashed() => "/used-device/{$product->slug}",
+            (bool) $product->category?->status => "/categories/{$product->category->slug}",
+            default => null,
+        };
+    }
+
+    /**
      * A pre-owned item for the detail page. Records a view on its product.
      */
     public function findPreOwnedDetail(mixed $preOwnedId, Request $request): ?PreOwned

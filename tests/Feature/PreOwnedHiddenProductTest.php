@@ -7,9 +7,7 @@ namespace Tests\Feature;
 use App\Models\Product\Product;
 use App\Repositories\PreOwned\PreOwnedRepository;
 use App\Repositories\Product\ProductRepository;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 /**
@@ -18,6 +16,8 @@ use Tests\TestCase;
  */
 class PreOwnedHiddenProductTest extends TestCase
 {
+    use CreatesPreOwnedSchema;
+
     private const int VISIBLE = 1;
 
     private const int HIDDEN = 2;
@@ -30,63 +30,7 @@ class PreOwnedHiddenProductTest extends TestCase
     {
         parent::setUp();
 
-        Schema::dropAllTables();
-
-        Schema::create('products', function (Blueprint $table) {
-            $table->id();
-            $table->string('product_name');
-            $table->string('headline')->nullable();
-            $table->string('slug');
-            $table->text('short_description')->nullable();
-            $table->unsignedBigInteger('brand_id')->nullable();
-            $table->unsignedBigInteger('category_id')->nullable();
-            $table->boolean('is_ecommerce');
-            $table->unsignedTinyInteger('status')->default(1);
-            $table->timestamps();
-            $table->softDeletes();
-        });
-
-        Schema::create('pre_owneds', function (Blueprint $table) {
-            $table->id();
-            $table->unsignedBigInteger('product_id');
-            $table->unsignedBigInteger('product_variant_id')->nullable();
-            $table->double('price')->default(0);
-            $table->boolean('is_sold')->default(false);
-            $table->string('thumbnail_image')->nullable();
-            $table->timestamps();
-            $table->softDeletes();
-        });
-
-        foreach (['brands', 'categories'] as $name) {
-            Schema::create($name, function (Blueprint $table) {
-                $table->id();
-                $table->string('name');
-                $table->string('slug');
-                $table->string('primary_logo')->nullable();
-                $table->string('shop_banner')->nullable();
-                $table->unsignedTinyInteger('status')->default(1);
-                $table->softDeletes();
-            });
-        }
-
-        foreach (['pre_owned_attributes', 'pre_owned_images'] as $name) {
-            Schema::create($name, function (Blueprint $table) {
-                $table->id();
-                $table->unsignedBigInteger('pre_owned_id');
-                $table->softDeletes();
-            });
-        }
-
-        Schema::create('pre_owned_product_seos', function (Blueprint $table) {
-            $table->id();
-            $table->unsignedBigInteger('product_id');
-        });
-
-        Schema::create('product_specifications', function (Blueprint $table) {
-            $table->id();
-            $table->unsignedBigInteger('product_id');
-            $table->softDeletes();
-        });
+        $this->createPreOwnedSchema();
 
         DB::table('brands')->insert([['id' => 1, 'name' => 'Apple', 'slug' => 'apple'], ['id' => 2, 'name' => 'Honor', 'slug' => 'honor']]);
         DB::table('categories')->insert(['id' => 1, 'name' => 'iPhone', 'slug' => 'iphone']);
@@ -112,7 +56,7 @@ class PreOwnedHiddenProductTest extends TestCase
             ->assertJsonPath('data.preOwneds.0.product_name', 'Honor 300')
             ->assertJsonPath('data.preOwneds.0.is_stock', true)
             ->assertJsonPath('data.brand.name', 'Honor')
-            ->assertJsonPath('data.seoData.title', 'Honor 300');
+            ->assertJsonPath('data.seoData.title', 'Used Honor 300 Price in Bangladesh | From ৳30,000');
     }
 
     public function test_the_used_page_stays_open_when_every_unit_is_sold(): void

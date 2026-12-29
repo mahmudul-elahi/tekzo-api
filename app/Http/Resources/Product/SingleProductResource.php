@@ -5,6 +5,7 @@ namespace App\Http\Resources\Product;
 use App\Models\Product\ProductImage;
 use App\Models\Seo\Seo;
 use App\Support\PriceCalculator;
+use App\Support\ProductSeoText;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Collection;
@@ -216,19 +217,29 @@ class SingleProductResource extends JsonResource
         $ratingValue = round($this->reviews_avg_rating ?? 0, 1);
         $reviewCount = $this->reviews_count ?? 0;
 
+        $price = PriceCalculator::finalPrice($regularPrice, $discountPercent, $discountFixed);
+
         $base = [
             'productName' => $this->product_name,
             'canonical' => config('services.front_base_url').'/product/'.$this->slug,
             'ogImage' => $this->product_image,
             'siteName' => config('app.name'),
             'brand' => $brand,
-            'price' => PriceCalculator::finalPrice($regularPrice, $discountPercent, $discountFixed),
+            'price' => $price,
             'currency' => 'BDT',
             'isUsed' => $isUsed,
             'availability' => $availability,
             'ratingValue' => $ratingValue,
             'reviewCount' => $reviewCount,
         ];
+
+        if (in_array(ProductSeoText::PHONE_CATEGORY, array_column($this->getBreadcrumbs(), 'slug'), true)) {
+            return array_merge($base, [
+                'title' => ProductSeoText::newTitle($this->product_name),
+                'description' => ProductSeoText::newDescription($this->product_name, $price, $availability === 'InStock', $this->isUpcoming()),
+                'tags' => $seo?->tags,
+            ]);
+        }
 
         if (! $seo) {
             return array_merge($base, [
@@ -239,7 +250,7 @@ class SingleProductResource extends JsonResource
         }
 
         return array_merge($base, [
-            'title' => $seo->title ?? $this->product_name,
+            'title' => ProductSeoText::withoutSiteName($seo->title) ?? $this->product_name,
             'description' => $seo->description,
             'tags' => $seo->tags,
         ]);
