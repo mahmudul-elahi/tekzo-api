@@ -163,19 +163,6 @@ class SingleProductResource extends JsonResource
         $displayVariant = $this->variants->firstWhere('stock', true)
             ?? $this->variants->first();
 
-        $price = $displayVariant?->price;
-        $regularPrice = $price->max_retail_price ?? 0;
-
-        $offerProductDiscount = $displayVariant?->offerProduct?->discount_amount;
-
-        if ($offerProductDiscount > 0) {
-            ['percent' => $discountPercent, 'fixed' => $discountFixed] =
-                PriceCalculator::resolveProductDiscount($displayVariant->offerProduct);
-        } else {
-            $discountPercent = $price->discount_percent ?? 0;
-            $discountFixed = $price->discount_fixed ?? 0;
-        }
-
         $isUsed = collect($displayVariant?->attributeValues ?? [])
             ->contains(fn ($attr) => in_array($attr['value'] ?? '', ['Pre-Owned', 'Used']));
 
@@ -190,7 +177,7 @@ class SingleProductResource extends JsonResource
         $ratingValue = round($this->reviews_avg_rating ?? 0, 1);
         $reviewCount = $this->reviews_count ?? 0;
 
-        $price = PriceCalculator::finalPrice($regularPrice, $discountPercent, $discountFixed);
+        $price = $displayVariant ? $this->finalPriceOf($displayVariant) : 0.0;
 
         $base = [
             'productName' => $this->product_name,
@@ -207,9 +194,11 @@ class SingleProductResource extends JsonResource
         ];
 
         if (in_array(ProductSeoText::PHONE_CATEGORY, array_column($this->getBreadcrumbs(), 'slug'), true)) {
+            $prices = $this->pricesOnSale();
+
             return array_merge($base, [
-                'title' => ProductSeoText::newTitle($this->product_name),
-                'description' => ProductSeoText::newDescription($this->product_name, $price, $availability === 'InStock', $this->isUpcoming()),
+                'title' => ProductSeoText::newTitle($this->product_name, $prices),
+                'description' => ProductSeoText::newDescription($this->product_name, $prices, $availability === 'InStock', $this->isUpcoming()),
                 'tags' => $seo?->tags,
             ]);
         }
@@ -227,6 +216,34 @@ class SingleProductResource extends JsonResource
             'description' => $seo->description,
             'tags' => $seo->tags,
         ]);
+    }
+
+    /**
+     * What the variants cost that can be bought now.
+     *
+     * @return list<float>
+     */
+    private function pricesOnSale(): array
+    {
+        if ($this->isUpcoming()) {
+            return [];
+        }
+
+        return $this->variants
+            ->filter(fn ($variant) => $variant->stock > 0)
+            ->map(fn ($variant) => $this->finalPriceOf($variant))
+            ->filter(fn (float $price) => $price > 0)
+            ->values()
+            ->all();
+    }
+
+    private function finalPriceOf($variant): float
+    {
+        ['percent' => $percent, 'fixed' => $fixed] = $variant->offerProduct?->discount_amount > 0
+            ? PriceCalculator::resolveProductDiscount($variant->offerProduct)
+            : ['percent' => $variant->price->discount_percent ?? 0, 'fixed' => $variant->price->discount_fixed ?? 0];
+
+        return PriceCalculator::finalPrice($variant->price->max_retail_price ?? 0, $percent, $fixed);
     }
 
     /**

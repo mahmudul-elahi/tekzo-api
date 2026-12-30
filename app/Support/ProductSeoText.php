@@ -19,22 +19,31 @@ class ProductSeoText
 
     private const string TIMEZONE = 'Asia/Dhaka';
 
-    public static function newTitle(string $name): string
+    /**
+     * The month stands in for the price while the product can't be bought.
+     *
+     * @param  list<float>  $prices  the prices of the variants that can be bought now
+     */
+    public static function newTitle(string $name, array $prices): string
     {
-        return "{$name} Price in Bangladesh ".now(self::TIMEZONE)->format('F Y');
+        $price = $prices === []
+            ? ' '.now(self::TIMEZONE)->format('F Y')
+            : ': '.(self::isRange($prices) ? 'from ' : '').self::taka(min($prices));
+
+        return "{$name} Price in Bangladesh{$price}";
     }
 
     /**
-     * The price is only mentioned while the product can be bought.
+     * @param  list<float>  $prices  the prices of the variants that can be bought now
      */
-    public static function newDescription(string $name, float $price, bool $inStock, bool $isUpcoming): string
+    public static function newDescription(string $name, array $prices, bool $inStock, bool $isUpcoming): string
     {
         $status = match (true) {
             $isUpcoming => 'Coming soon',
             $inStock => 'In stock',
             default => 'Currently out of stock',
         };
-        $priceText = $inStock && ! $isUpcoming && $price > 0 ? ' is '.self::taka($price) : '';
+        $priceText = $prices === [] ? '' : (self::isRange($prices) ? ' starts at ' : ' is ').self::taka(min($prices));
 
         return "{$name} price in Bangladesh{$priceText}. {$status}. See variants, warranty and EMI options at TEKZO.";
     }
@@ -60,6 +69,14 @@ class ProductSeoText
     public static function withoutSiteName(?string $title): ?string
     {
         return $title === null ? null : (string) preg_replace('/(\s*[|–-]\s*TEKZO)+\s*$/iu', '', $title);
+    }
+
+    /**
+     * @param  non-empty-list<float>  $prices
+     */
+    private static function isRange(array $prices): bool
+    {
+        return min($prices) < max($prices);
     }
 
     private static function taka(float $amount): string

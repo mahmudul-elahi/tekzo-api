@@ -11,6 +11,7 @@ use App\Models\Product\ProductVariant;
 use App\Models\Product\VariantPrice;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -75,11 +76,7 @@ class ProductIdentifiersTest extends TestCase
 
     public function test_a_phone_gets_its_search_text_from_live_data(): void
     {
-        $devices = (new Category)->forceFill(['id' => 83, 'slug' => 'electronic-devices'])->setRelation('parent', null);
-        $phones = (new Category)->forceFill(['id' => 9, 'slug' => 'mobile-and-tablets'])->setRelation('parent', $devices);
-        $category = (new Category)->forceFill(['id' => 73, 'slug' => 'iphone'])->setRelation('parent', $phones);
-
-        $seo = $this->detail([[]], $category)['seoData'];
+        $seo = $this->detail([[]], $this->phoneCategory())['seoData'];
 
         $this->assertStringStartsWith('Phone Price in Bangladesh ', $seo['title']);
         $this->assertSame('Phone price in Bangladesh. In stock. See variants, warranty and EMI options at TEKZO.', $seo['description']);
@@ -87,7 +84,40 @@ class ProductIdentifiersTest extends TestCase
     }
 
     /**
-     * @param  list<array<string, ?string>>  $variants
+     * @param  list<array<string, mixed>>  $variants
+     */
+    #[DataProvider('phonePrices')]
+    public function test_the_title_of_a_phone_has_the_lowest_price_that_can_be_bought(array $variants, string $expected): void
+    {
+        $this->travelTo('2026-12-30');
+
+        $this->assertSame("Phone Price in Bangladesh{$expected}", $this->detail($variants, $this->phoneCategory())['seoData']['title']);
+    }
+
+    /**
+     * @return array<string, array{list<array<string, mixed>>, string}>
+     */
+    public static function phonePrices(): array
+    {
+        return [
+            'one price' => [[['price' => 55990], ['price' => 55990]], ': ৳55,990'],
+            'cheaper one sold out' => [[['price' => 34000, 'stock' => false], ['price' => 41500]], ': ৳41,500'],
+            'one without a price' => [[['price' => 0], ['price' => 41500], ['price' => 43000]], ': from ৳41,500'],
+            'with a discount' => [[['price' => 50000, 'discount' => 2000]], ': ৳48,000'],
+            'all sold out' => [[['price' => 28000, 'stock' => false]], ' December 2026'],
+        ];
+    }
+
+    private function phoneCategory(): Category
+    {
+        $devices = (new Category)->forceFill(['id' => 83, 'slug' => 'electronic-devices'])->setRelation('parent', null);
+        $phones = (new Category)->forceFill(['id' => 9, 'slug' => 'mobile-and-tablets'])->setRelation('parent', $devices);
+
+        return (new Category)->forceFill(['id' => 73, 'slug' => 'iphone'])->setRelation('parent', $phones);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $variants  the columns of each variant, and its 'price' and 'discount' in taka
      * @return array<string, mixed>
      */
     private function detail(array $variants, ?Category $category = null): array
@@ -105,9 +135,12 @@ class ProductIdentifiersTest extends TestCase
         }
 
         $product->setRelation('variants', new Collection(array_map(
-            fn (array $identifiers): ProductVariant => (new ProductVariant)
-                ->forceFill(['stock' => true, ...$identifiers])
-                ->setRelation('price', new VariantPrice)
+            fn (array $variant): ProductVariant => (new ProductVariant)
+                ->forceFill(['stock' => true, ...Arr::except($variant, ['price', 'discount'])])
+                ->setRelation('price', (new VariantPrice)->forceFill([
+                    'max_retail_price' => $variant['price'] ?? 0,
+                    'discount_fixed' => $variant['discount'] ?? 0,
+                ]))
                 ->setRelation('offerProduct', null)
                 ->setRelation('attributeValues', new Collection),
             $variants,
