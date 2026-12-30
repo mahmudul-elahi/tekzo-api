@@ -2,7 +2,10 @@
 
 namespace App\Services\Invoice;
 
+use App\Enums\OnlinePaymentStatusEnum;
+use App\Enums\StatusEnum;
 use App\Models\Order\Order;
+use App\Models\Point\PointTransaction;
 use App\Repositories\Order\OrderRepository;
 use App\Support\OrderPaymentStatus;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -117,6 +120,7 @@ class InvoiceService
             'grand_total' => $order->grand_total,
             'payable_amount' => $order->payable_amount,
             'due_amount' => $order->due_amount,
+            ...$this->points($order),
             'order_lists' => $order->orderLists->map(fn ($line) => [
                 'product_id' => $line->product_id,
                 'product_variant_id' => $line->product_variant_id,
@@ -161,6 +165,36 @@ class InvoiceService
                 'contact' => $order->shippingAddress->contact?->only(['name', 'phone']),
             ] : null,
             'order_count' => $this->orders->countForContact($order->contact_id),
+        ];
+    }
+
+    /**
+     * The points this order gives. The POS adds them to the customer's balance when the order is
+     * completed; before that they are what the order's lines promise, or 0 for an order that will
+     * not be delivered.
+     *
+     * @return array{earned_points: int, points_credited: bool}
+     */
+    private function points(Order $order): array
+    {
+        $credited = (int) PointTransaction::query()->where('order_id', $order->id)->where('type', 'earn')->sum('points');
+
+        if ($credited > 0) {
+            return ['earned_points' => $credited, 'points_credited' => true];
+        }
+
+        $stopped = in_array((int) $order->status, [StatusEnum::Rejected->value, StatusEnum::Return->value, StatusEnum::Expired->value], true)
+            || in_array((int) $order->payment_status, [
+                OnlinePaymentStatusEnum::Failed->value,
+                OnlinePaymentStatusEnum::Canceled->value,
+                OnlinePaymentStatusEnum::Unsuccessful->value,
+            ], true);
+
+        return [
+            'earned_points' => $order->contact_id && ! $stopped
+                ? (int) $order->orderLists->whereNull('deleted_at')->sum('purchase_point')
+                : 0,
+            'points_credited' => false,
         ];
     }
 }

@@ -161,6 +161,17 @@ trait BuildsGuestCheckoutSchema
             $table->timestamps();
         });
 
+        Schema::create('point_transactions', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('contact_id');
+            $table->unsignedBigInteger('order_id')->nullable();
+            $table->string('type');
+            $table->unsignedInteger('points');
+            $table->unsignedBigInteger('balance_after');
+            $table->string('note')->nullable();
+            $table->timestamps();
+        });
+
         Schema::create('new_coupons', function (Blueprint $table) {
             $table->id();
             $table->string('code');
