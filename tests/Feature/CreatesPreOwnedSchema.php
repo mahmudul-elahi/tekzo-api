@@ -38,6 +38,7 @@ trait CreatesPreOwnedSchema
             $table->string('discount_type')->nullable();
             $table->double('discount_amount')->nullable();
             $table->string('battery_health')->nullable();
+            $table->string('official_service_warranty')->nullable();
             $table->boolean('is_sold')->default(false);
             $table->string('thumbnail_image')->nullable();
             $table->timestamps();

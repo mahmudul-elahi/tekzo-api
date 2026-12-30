@@ -51,7 +51,7 @@ class ProductSeoText
     {
         return $lowestPrice === null
             ? "Used {$name} price in Bangladesh. Sold out right now. See recently sold phones and similar used models at TEKZO."
-            : "Buy a used {$name} from ".self::taka($lowestPrice).'. Check battery health, condition and warranty for each phone at TEKZO.';
+            : "Buy a used {$name} from ".self::taka($lowestPrice).'. Check battery health and condition for each phone at TEKZO.';
     }
 
     /**

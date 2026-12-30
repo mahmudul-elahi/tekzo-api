@@ -88,7 +88,7 @@ class UsedModelPageTest extends TestCase
         $this->page()
             ->assertJsonPath('data.lowest_price', 57500)
             ->assertJsonPath('data.seoData.title', 'Used iPhone 14 Price in Bangladesh | From ৳57,500')
-            ->assertJsonPath('data.seoData.description', 'Buy a used iPhone 14 from ৳57,500. Check battery health, condition and warranty for each phone at TEKZO.')
+            ->assertJsonPath('data.seoData.description', 'Buy a used iPhone 14 from ৳57,500. Check battery health and condition for each phone at TEKZO.')
             ->assertJsonPath('data.seoData.tags', 'used')
             ->assertJsonPath('data.seoData.long_description', 'Long text');
     }
@@ -98,6 +98,17 @@ class UsedModelPageTest extends TestCase
         $this->units(array_map(fn (?string $health): array => ['is_sold' => false, 'battery_health' => $health], ['88%', '91', '87 %%', null]));
 
         $this->page()->assertJsonPath('data.preOwneds.*.battery_health', ['88', '91', '87', null]);
+    }
+
+    public function test_a_text_that_means_no_warranty_is_not_sent_as_one(): void
+    {
+        $texts = ['no', 'N/A', 'o', ' No warranty. ', '-', '', 'নেই', null, '6 months', 'No. 1 Care, 1 year', '৬ মাস'];
+
+        $this->units(array_map(fn (?string $text): array => ['is_sold' => false, 'official_service_warranty' => $text], $texts));
+
+        $this->page()->assertJsonPath('data.preOwneds.*.official_service_warranty', [
+            ...array_fill(0, 8, null), '6 months', 'No. 1 Care, 1 year', '৬ মাস',
+        ]);
     }
 
     /**

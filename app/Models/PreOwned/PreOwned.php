@@ -17,6 +17,16 @@ class PreOwned extends Model
 {
     use SoftDeletes;
 
+    /**
+     * What staff type when a phone has no warranty, in lower case, letters and digits only.
+     *
+     * @var list<string>
+     */
+    private const array NO_WARRANTY_TEXTS = [
+        '', '0', 'n', 'o', 'x', 'no', 'na', 'nil', 'none', 'null', 'not',
+        'nowarranty', 'withoutwarranty', 'notavailable', 'notapplicable', 'না', 'নেই', 'নাই',
+    ];
+
     public $casts = [
         'price' => 'float',
         'booking_amount' => 'float',
@@ -33,6 +43,20 @@ class PreOwned extends Model
     protected function batteryHealth(): Attribute
     {
         return Attribute::get(fn (?string $value): ?string => $value === null ? null : rtrim($value, '% '));
+    }
+
+    /**
+     * The website shows any text here as a warranty, so "no" or "n/a" has to be null.
+     *
+     * @return Attribute<?string, never>
+     */
+    protected function officialServiceWarranty(): Attribute
+    {
+        return Attribute::get(function (?string $value): ?string {
+            $text = mb_strtolower((string) preg_replace('/[^\p{L}\p{M}\p{N}]+/u', '', (string) $value));
+
+            return in_array($text, self::NO_WARRANTY_TEXTS, true) ? null : $value;
+        });
     }
 
     /**
