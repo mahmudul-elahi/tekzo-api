@@ -5,6 +5,7 @@ namespace App\Http\Resources\Product;
 use App\Http\Resources\Concerns\ResolvesProductCoupon;
 use App\Support\PriceCalculator;
 use App\Support\ProductSeoText;
+use App\Support\SpecificationTable;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -86,7 +87,7 @@ class SinglePreOwnedProductResource extends JsonResource
                 'product' => $variant->product?->only(['id', 'product_name', 'slug', 'product_image']),
             ])->values() ?? [],
             'variants' => $this->handelVariants(),
-            'specifications' => $this->formattedSpecifications($product?->specificationItems ?? []),
+            'specifications' => SpecificationTable::fromItems($product->specificationItems ?? collect()),
             'seoData' => $this->getSeoData($product),
 
         ];
@@ -161,26 +162,5 @@ class SinglePreOwnedProductResource extends JsonResource
             'name' => $item->attribute->name,
             'value' => $item?->attributeValue?->value,
         ] : null)->values()->toArray();
-    }
-
-    private function formattedSpecifications($specificationItems): array
-    {
-        return $specificationItems
-            ->groupBy(fn ($item) => optional($item->parent)->id)
-            ->map(function ($items) {
-                $group = $items->first()->parent;
-
-                return [
-                    'id' => $group?->id,
-                    'name' => $group?->name,
-                    'group_values' => $items->map(fn ($item) => [
-                        'id' => $item->id,
-                        'name' => $item->sub?->name,
-                        'details' => $item->details,
-                    ])->values(),
-                ];
-            })
-            ->values()
-            ->toArray();
     }
 }

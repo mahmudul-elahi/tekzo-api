@@ -6,6 +6,7 @@ use App\Models\Product\ProductImage;
 use App\Models\Seo\Seo;
 use App\Support\PriceCalculator;
 use App\Support\ProductSeoText;
+use App\Support\SpecificationTable;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Collection;
@@ -61,7 +62,7 @@ class SingleProductResource extends JsonResource
             'images' => $images,
             'videos' => $this->videos ? $this->formattedVideos() : [],
             'variants' => $this->formattedVariants($images),
-            'specifications' => $this->formattedSpecifications(),
+            'specifications' => SpecificationTable::fromItems($this->specificationItems ?? collect()),
             'seoData' => $this->getSeoData(),
         ];
     }
@@ -140,34 +141,6 @@ class SingleProductResource extends JsonResource
             'quantity' => $variant->qty,
             'product' => $variant?->product,
         ]);
-    }
-
-    /**
-     * Specifications Format
-     */
-    private function formattedSpecifications(): array
-    {
-        if (! $this->specificationItems) {
-            return [];
-        }
-
-        return $this->specificationItems
-            ->groupBy(fn ($item) => optional($item->parent)->id)
-            ->map(function ($items) {
-                $group = $items->first()->parent;
-
-                return [
-                    'id' => $group?->id,
-                    'name' => $group?->name,
-                    'group_values' => $items->map(fn ($item) => [
-                        'id' => $item->id,
-                        'name' => $item->sub?->name,
-                        'details' => $item->details,
-                    ])->values(),
-                ];
-            })
-            ->values()
-            ->toArray();
     }
 
     /**
