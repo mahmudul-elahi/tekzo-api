@@ -14,7 +14,7 @@ class CouponRepository
      * The most specific public, currently valid coupon for a product
      * (product scope first, then brand, category, and finally "all").
      *
-     * @return object{code: string, discount_type: string, discount_value: mixed}|null
+     * @return object{code: string, discount_type: string, discount_value: mixed, min_purchase_amount: mixed}|null
      */
     public function findBestPublicForProduct(int $productId, ?int $brandId, ?int $categoryId): ?object
     {
@@ -31,7 +31,7 @@ class CouponRepository
                 WHEN coupon_product_scopes.scope_type = 'category' THEN 3
                 WHEN coupon_product_scopes.scope_type = 'all'      THEN 4
                 ELSE 5 END ASC")
-            ->select('new_coupons.code', 'new_coupons.discount_type', 'new_coupons.discount_value')
+            ->select('new_coupons.code', 'new_coupons.discount_type', 'new_coupons.discount_value', 'new_coupons.min_purchase_amount')
             ->first();
     }
 
@@ -39,7 +39,7 @@ class CouponRepository
      * The most specific public, currently valid coupon for a pre-owned item
      * (pre-owned scope first, then "all").
      *
-     * @return object{code: string, discount_type: string, discount_value: mixed}|null
+     * @return object{code: string, discount_type: string, discount_value: mixed, min_purchase_amount: mixed}|null
      */
     public function findBestPublicForPreOwned(int $preOwnedId): ?object
     {
@@ -52,7 +52,7 @@ class CouponRepository
                 WHEN coupon_product_scopes.scope_type = 'pre_owned' THEN 1
                 WHEN coupon_product_scopes.scope_type = 'all'       THEN 2
                 ELSE 3 END ASC")
-            ->select('new_coupons.code', 'new_coupons.discount_type', 'new_coupons.discount_value')
+            ->select('new_coupons.code', 'new_coupons.discount_type', 'new_coupons.discount_value', 'new_coupons.min_purchase_amount')
             ->first();
     }
 
@@ -134,14 +134,22 @@ class CouponRepository
     }
 
     /**
-     * Public coupons that are active today, joined with their product scopes.
+     * Public coupons a customer can still use today, joined with their product scopes. Deleted
+     * coupons, scopes removed in the POS and used-up coupons are left out, as checkout refuses them.
      */
     private function activePublicCoupons(): Builder
     {
         return DB::table('new_coupons')
             ->join('coupon_product_scopes', 'coupon_product_scopes.new_coupon_id', '=', 'new_coupons.id')
+            ->whereNull('new_coupons.deleted_at')
+            ->whereNull('coupon_product_scopes.deleted_at')
             ->where('new_coupons.status', 1)
             ->where('new_coupons.is_public', true)
+            ->where(fn ($q) => $q->whereNull('new_coupons.usage_limit')
+                ->orWhere('new_coupons.usage_limit', 0)
+                ->orWhere('new_coupons.usage_limit', '>', fn ($q) => $q->from('customer_coupon_logs')
+                    ->selectRaw('count(*)')
+                    ->whereColumn('customer_coupon_logs.new_coupon_id', 'new_coupons.id')))
             ->where(fn ($q) => $q->whereNull('new_coupons.start_date')->orWhereDate('new_coupons.start_date', '<=', now()))
             ->where(fn ($q) => $q->whereNull('new_coupons.end_date')->orWhereDate('new_coupons.end_date', '>=', now()));
     }

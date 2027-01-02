@@ -182,6 +182,7 @@ trait BuildsGuestCheckoutSchema
             $table->unsignedInteger('usage_limit')->nullable();
             $table->double('min_purchase_amount')->nullable();
             $table->boolean('status')->default(true);
+            $table->boolean('is_public')->default(false);
             $table->softDeletes();
             $table->timestamps();
         });
@@ -190,6 +191,8 @@ trait BuildsGuestCheckoutSchema
             $table->id();
             $table->unsignedBigInteger('new_coupon_id');
             $table->string('scope_type');
+            $table->unsignedBigInteger('category_id')->nullable();
+            $table->unsignedBigInteger('brand_id')->nullable();
             $table->unsignedBigInteger('product_id')->nullable();
             $table->unsignedBigInteger('pre_owned_id')->nullable();
             $table->softDeletes();

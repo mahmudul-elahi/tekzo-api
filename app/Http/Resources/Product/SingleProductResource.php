@@ -56,6 +56,7 @@ class SingleProductResource extends JsonResource
                 'code' => $this->resolved_coupon->code,
                 'discount_type' => $this->resolved_coupon->discount_type,
                 'amount' => $this->resolved_coupon->discount_value,
+                'min_purchase_amount' => (float) $this->resolved_coupon->min_purchase_amount ?: null,
             ] : null,
             'gift_products' => $this->giftProduct ? $this->managedGiftProducts() : [],
             'cares' => $this->cares ? $this->formattedCares() : [],

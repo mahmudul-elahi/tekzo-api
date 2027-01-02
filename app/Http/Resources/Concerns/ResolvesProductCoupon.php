@@ -7,7 +7,7 @@ use App\Repositories\Coupon\CouponRepository;
 trait ResolvesProductCoupon
 {
     /**
-     * @return array{code: string, discount_type: string, amount: float}|null
+     * @return array{code: string, discount_type: string, amount: float, min_purchase_amount: float|null}|null
      */
     private function resolveCoupon($product = null): ?array
     {
@@ -19,7 +19,7 @@ trait ResolvesProductCoupon
     }
 
     /**
-     * @return array{code: string, discount_type: string, amount: float}|null
+     * @return array{code: string, discount_type: string, amount: float, min_purchase_amount: float|null}|null
      */
     private function resolvePreOwnedCoupon($preOwned): ?array
     {
@@ -29,7 +29,7 @@ trait ResolvesProductCoupon
     }
 
     /**
-     * @return array{code: string, discount_type: string, amount: float}|null
+     * @return array{code: string, discount_type: string, amount: float, min_purchase_amount: float|null}|null
      */
     private function formatResolvedCoupon(?object $coupon): ?array
     {
@@ -41,6 +41,7 @@ trait ResolvesProductCoupon
             'code' => $coupon->code,
             'discount_type' => $coupon->discount_type,
             'amount' => (float) $coupon->discount_value,
+            'min_purchase_amount' => (float) $coupon->min_purchase_amount ?: null,
         ];
     }
 }
